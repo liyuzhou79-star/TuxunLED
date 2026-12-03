@@ -56,8 +56,10 @@ class SosTimingTest {
     }
 
     @Test
-    fun cycleLasts6200Milliseconds() {
-        assertEquals(6200L, sosCycle().sumOf { it.durationMs })
+    fun cycleLasts6400Milliseconds() {
+        // S: 5x200 + 600 = 1600; O: 3x600 + 2x200 + 600 = 2800;
+        // S: 5x200 + 1000 = 2000; total 6400.
+        assertEquals(6400L, sosCycle().sumOf { it.durationMs })
     }
 
     @Test
