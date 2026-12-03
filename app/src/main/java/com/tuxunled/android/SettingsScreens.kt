@@ -8,12 +8,14 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -249,37 +251,55 @@ fun SettingsScreen(
             )
         }
     ) { padding ->
-        Column(
+        // 1.0.0 scroll safety net: this was the only modern
+        // page without one — on a tiny screen with a huge
+        // font the version line at the bottom could be
+        // pushed off-screen. The inner column is at least
+        // viewport-high, so the weight spacer still pins
+        // the version to the bottom on a normal screen;
+        // when the content outgrows the screen the outer
+        // column scrolls.
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 24.dp)
         ) {
-            Spacer(Modifier.height(8.dp))
-            CapsuleRow(
-                Icons.Filled.Thermostat,
-                stringResource(R.string.settings_overheat)
-            ) { onNavigate("overheat") }
-            Spacer(Modifier.height(8.dp))
-            CapsuleRow(
-                Icons.Filled.Language,
-                stringResource(R.string.settings_language)
-            ) { onNavigate("language") }
-            Spacer(Modifier.height(8.dp))
-            CapsuleRow(
-                Icons.Filled.Info,
-                stringResource(R.string.settings_about)
-            ) { onNavigate("about") }
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = stringResource(R.string.settings_version, versionName),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 16.dp)
-            )
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = maxHeight)
+                        .padding(horizontal = 24.dp)
+                ) {
+                    Spacer(Modifier.height(8.dp))
+                    CapsuleRow(
+                        Icons.Filled.Thermostat,
+                        stringResource(R.string.settings_overheat)
+                    ) { onNavigate("overheat") }
+                    Spacer(Modifier.height(8.dp))
+                    CapsuleRow(
+                        Icons.Filled.Language,
+                        stringResource(R.string.settings_language)
+                    ) { onNavigate("language") }
+                    Spacer(Modifier.height(8.dp))
+                    CapsuleRow(
+                        Icons.Filled.Info,
+                        stringResource(R.string.settings_about)
+                    ) { onNavigate("about") }
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = stringResource(R.string.settings_version, versionName),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 16.dp)
+                    )
+                }
+            }
         }
     }
 }

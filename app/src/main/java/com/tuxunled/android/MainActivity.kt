@@ -786,7 +786,12 @@ fun TuxunLEDApp(torch: TorchController) {
                                 .background(
                                     brush = Brush.radialGradient(
                                         colors = listOf(
-                                            Color(0xFFFFC107).copy(alpha = 0.35f),
+                                            // 1.0.0: the lit amber
+                                            // now comes from the
+                                            // theme primary (which
+                                            // is this same amber),
+                                            // not a hardcoded hex.
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
                                             Color.Transparent
                                         ),
                                         radius = 320f
@@ -860,7 +865,10 @@ fun TuxunLEDApp(torch: TorchController) {
                             shape = CircleShape,
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = if (buttonLit) {
-                                    Color(0xFFFFC107)
+                                    // 1.0.0: theme primary, not a
+                                    // hardcoded amber hex (same
+                                    // value, follows the theme).
+                                    MaterialTheme.colorScheme.primary
                                 } else {
                                     MaterialTheme.colorScheme.surfaceVariant
                                 },

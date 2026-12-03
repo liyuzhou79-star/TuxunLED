@@ -3,7 +3,10 @@
      pinned to the very bottom in the secondary colour. The rows
      are inflated in code (row_capsule.xml); the spacer pushes the
      version down so it sits at the bottom, not right under the
-     rows. -->
+     rows. 1.0.0: this was the only legacy page without a
+     ScrollView safety net — wrapped like activity_main.xml
+     (fillViewport keeps the version pinned on a normal screen,
+     and the page scrolls on a tiny screen / huge font). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
@@ -18,24 +21,39 @@
         android:background="@color/background"
         app:titleTextColor="@color/text_primary" />
 
-    <LinearLayout
-        android:id="@+id/settings_rows"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="24dp" />
-
-    <Space
+    <ScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1" />
+        android:layout_weight="1"
+        android:background="@color/background"
+        android:fillViewport="true">
 
-    <TextView
-        android:id="@+id/version_text"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center"
-        android:paddingBottom="16dp"
-        android:textColor="@color/text_secondary"
-        android:textSize="12sp" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:id="@+id/settings_rows"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="24dp" />
+
+            <Space
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/version_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:paddingBottom="16dp"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp" />
+
+        </LinearLayout>
+    </ScrollView>
 </LinearLayout>

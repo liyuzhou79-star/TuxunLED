@@ -5,7 +5,8 @@
      is done in code, so API 21-22 still get the spring-back. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="64dp"
+    android:layout_height="wrap_content"
+    android:minHeight="64dp"
     android:background="@drawable/capsule_bg"
     android:clickable="true"
     android:focusable="true"

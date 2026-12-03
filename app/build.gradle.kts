@@ -12,8 +12,8 @@ android {
         applicationId = "com.tuxunled.android"
         minSdk = 29
         targetSdk = 35
-        versionCode = 10
-        versionName = "0.10.0"
+        versionCode = 11
+        versionName = "1.0.0"
         // v0.9.0 slimming: drop every library's unneeded
         // translations (Material3 / Compose ship dozens of
         // languages). Keep only the twelve the app ships —
