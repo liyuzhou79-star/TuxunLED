@@ -22,6 +22,8 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import com.tuxunled.shared.STROBE_DEFAULT_PERCENT
+import com.tuxunled.shared.TimerPreset
+import com.tuxunled.shared.formatTimerRemaining
 import com.tuxunled.shared.screenBrightnessForPercent
 import com.tuxunled.shared.sosCycle
 import com.tuxunled.shared.strobeHalfPeriodMs
@@ -63,6 +65,24 @@ class MainActivity : AppCompatActivity() {
     private lateinit var modeScreenButton: Button
     private lateinit var modeSosButton: Button
     private lateinit var modeStrobeButton: Button
+    // Auto-off timer (v0.7.0): the light turns itself off after
+    // 5/10/30/60 minutes, or never (NONE, the default). The
+    // countdown only ticks while the light is on — the preset
+    // waits if the light is off, and starts the moment it is
+    // turned on. Switching modes does not cancel it; turning
+    // the light off by hand does. Like the rest of the legacy
+    // state it is a plain field, so a rotation loses it (the
+    // modern module keeps it in rememberSaveable); killing the
+    // app loses it too — no background keep-alive.
+    private lateinit var timerNoneButton: Button
+    private lateinit var timer5Button: Button
+    private lateinit var timer10Button: Button
+    private lateinit var timer30Button: Button
+    private lateinit var timer60Button: Button
+    private lateinit var timerRemainingText: TextView
+    private var timerPreset = TimerPreset.NONE
+    private var timerRemainingMs = 0L
+    private val timerHandler = Handler(Looper.getMainLooper())
     private lateinit var faceTransition: TransitionDrawable
     private var torchOn = false
     private var brightness = 100
@@ -121,6 +141,7 @@ class MainActivity : AppCompatActivity() {
                     torchOn = false
                     stopSos()
                     applyTorchUi(false)
+                    cancelTimer()
                     setStatus(R.string.torch_error)
                     return
                 }
@@ -190,6 +211,7 @@ class MainActivity : AppCompatActivity() {
                     torchOn = false
                     stopStrobe()
                     applyTorchUi(false)
+                    cancelTimer()
                     setStatus(R.string.torch_error)
                     return
                 }
@@ -237,6 +259,109 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
+     * One timer tick per second (v0.7.0): count down while a
+     * preset is armed and the light is on, then turn the light
+     * off and say so in plain words. The guard stops the
+     * ticking the moment the light goes off — the preset itself
+     * is only cleared by cancelTimer() (a manual switch-off),
+     * so a pause does not eat it. Every way out (mode switch,
+     * power off, app exit) also removes this callback, so no
+     * tick can fire after the stop.
+     */
+    private val timerRunnable = object : Runnable {
+        override fun run() {
+            if (timerPreset == TimerPreset.NONE || !torchOn) return
+            timerRemainingMs = (timerRemainingMs - 1000L).coerceAtLeast(0L)
+            if (timerRemainingMs <= 0L) {
+                // Time is up: the light goes off, whatever mode
+                // it was in (SOS / strobe loops are stopped
+                // first, so no step can re-light it), and a
+                // plain note says so.
+                if (mode == Mode.SOS) stopSos()
+                if (mode == Mode.STROBE) stopStrobe()
+                runCatching { torch.setTorch(false) }
+                torchOn = false
+                timerPreset = TimerPreset.NONE
+                applyTorchUi(false)
+                applyScreenUi()
+                updateTimerUi()
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle(R.string.timer_done_title)
+                    .setMessage(R.string.timer_done_text)
+                    .setPositiveButton(R.string.timer_done_dismiss, null)
+                    .show()
+                return
+            }
+            updateTimerRemainingText()
+            timerHandler.postDelayed(this, 1000L)
+        }
+    }
+
+    /** Start (or resume) the ticking: only while a preset is
+     * armed and the light is on. Removing the callback first
+     * keeps a second copy from ever running. */
+    private fun kickTimer() {
+        timerHandler.removeCallbacks(timerRunnable)
+        if (timerPreset != TimerPreset.NONE && torchOn) {
+            timerHandler.postDelayed(timerRunnable, 1000L)
+        }
+    }
+
+    /** Cancel the timer outright: back to "never". Called
+     * whenever the light is turned off by hand. */
+    private fun cancelTimer() {
+        timerHandler.removeCallbacks(timerRunnable)
+        timerPreset = TimerPreset.NONE
+        timerRemainingMs = 0L
+        updateTimerUi()
+    }
+
+    /** Pick a timer preset: tapping a preset arms it (the
+     * countdown starts at once if the light is already on, or
+     * waits for the next switch-on). Tapping the preset that
+     * is already running restarts it from the full time. */
+    private fun selectTimer(preset: TimerPreset) {
+        timerPreset = preset
+        timerRemainingMs = preset.millis
+        kickTimer()
+        updateTimerUi()
+        haptics.light()
+    }
+
+    /** Timer row: the current preset is amber, the others dark
+     * (same as the mode row). The countdown line only shows
+     * while a preset is armed — the time left while the light
+     * is on, or "turns off N minutes after the light goes on"
+     * while it is off. */
+    private fun updateTimerUi() {
+        styleModeButton(timerNoneButton, timerPreset == TimerPreset.NONE)
+        styleModeButton(timer5Button, timerPreset == TimerPreset.FIVE)
+        styleModeButton(timer10Button, timerPreset == TimerPreset.TEN)
+        styleModeButton(timer30Button, timerPreset == TimerPreset.THIRTY)
+        styleModeButton(timer60Button, timerPreset == TimerPreset.SIXTY)
+        updateTimerRemainingText()
+    }
+
+    private fun updateTimerRemainingText() {
+        if (timerPreset == TimerPreset.NONE) {
+            timerRemainingText.visibility = View.GONE
+            return
+        }
+        timerRemainingText.visibility = View.VISIBLE
+        timerRemainingText.text = if (torchOn) {
+            getString(
+                R.string.timer_remaining,
+                formatTimerRemaining(timerRemainingMs)
+            )
+        } else {
+            getString(
+                R.string.timer_starts_when_on,
+                timerPreset.minutes
+            )
+        }
+    }
+
+    /**
      * The slider shows brightness in every mode except strobe,
      * where it shows the flash rate. Call it on every mode
      * switch so the thumb and the number never show the other
@@ -280,6 +405,18 @@ class MainActivity : AppCompatActivity() {
         modeSosButton.setOnClickListener { switchMode(Mode.SOS) }
         modeStrobeButton.setOnClickListener { switchMode(Mode.STROBE) }
         updateModeRow()
+        timerNoneButton = findViewById(R.id.timer_none_button)
+        timer5Button = findViewById(R.id.timer_5_button)
+        timer10Button = findViewById(R.id.timer_10_button)
+        timer30Button = findViewById(R.id.timer_30_button)
+        timer60Button = findViewById(R.id.timer_60_button)
+        timerRemainingText = findViewById(R.id.timer_remaining_text)
+        timerNoneButton.setOnClickListener { selectTimer(TimerPreset.NONE) }
+        timer5Button.setOnClickListener { selectTimer(TimerPreset.FIVE) }
+        timer10Button.setOnClickListener { selectTimer(TimerPreset.TEN) }
+        timer30Button.setOnClickListener { selectTimer(TimerPreset.THIRTY) }
+        timer60Button.setOnClickListener { selectTimer(TimerPreset.SIXTY) }
+        updateTimerUi()
 
         faceTransition = TransitionDrawable(
             arrayOf(
@@ -372,6 +509,7 @@ class MainActivity : AppCompatActivity() {
                                 torchOn = false
                                 applyTorchUi(false)
                                 applyScreenUi()
+                                cancelTimer()
                             } else {
                                 applyScreenUi()
                                 // Only the number changes while
@@ -396,6 +534,7 @@ class MainActivity : AppCompatActivity() {
                             torchOn = false
                             stopSos()
                             applyTorchUi(false)
+                            cancelTimer()
                         }
                         return
                     }
@@ -405,6 +544,7 @@ class MainActivity : AppCompatActivity() {
                             if (torch.setTorch(false)) {
                                 torchOn = false
                                 applyTorchUi(false)
+                                cancelTimer()
                             }
                         } else {
                             torch.applyBrightness(progress)
@@ -533,6 +673,7 @@ class MainActivity : AppCompatActivity() {
             } else {
                 if (mode == Mode.SOS) stopSos() else stopStrobe()
                 applyTorchUi(false)
+                cancelTimer()
             }
             haptics.click()
             return
@@ -550,6 +691,7 @@ class MainActivity : AppCompatActivity() {
             torchOn = next
             applyTorchUi(next)
             applyScreenUi()
+            if (!next) cancelTimer()
             haptics.click()
             return
         }
@@ -569,6 +711,7 @@ class MainActivity : AppCompatActivity() {
         if (torch.setTorch(next, level)) {
             torchOn = next
             applyTorchUi(next)
+            if (!next) cancelTimer()
             haptics.click()
         } else {
             setStatus(R.string.torch_error)
@@ -577,6 +720,15 @@ class MainActivity : AppCompatActivity() {
 
     /** Button face, halo and status for the new torch state. */
     private fun applyTorchUi(on: Boolean) {
+        // The auto-off timer only ticks while the light is on:
+        // every turn-on (re)starts it, every turn-off pauses
+        // it. The preset itself is only cleared by cancelTimer()
+        // — a manual switch-off — so a pause does not eat it.
+        // The countdown line follows the light state too: the
+        // time left while it is on, or "turns off N minutes
+        // after the light goes on" while it is off.
+        if (on) kickTimer() else timerHandler.removeCallbacks(timerRunnable)
+        updateTimerRemainingText()
         // Button face crossfade, 300ms.
         if (on) faceTransition.startTransition(300)
         else faceTransition.reverseTransition(300)
@@ -780,6 +932,7 @@ class MainActivity : AppCompatActivity() {
                         if (!torch.setTorch(true, brightness)) {
                             torchOn = false
                             applyTorchUi(false)
+                            cancelTimer()
                             setStatus(R.string.torch_error)
                         } else {
                             applyTorchUi(true)
@@ -787,6 +940,7 @@ class MainActivity : AppCompatActivity() {
                     } else {
                         torchOn = false
                         applyTorchUi(false)
+                        cancelTimer()
                         setStatus(R.string.need_permission)
                         allowButton.visibility = View.VISIBLE
                     }
@@ -896,7 +1050,9 @@ class MainActivity : AppCompatActivity() {
         if (!isChangingConfigurations) {
             // Stop the SOS and strobe loops first (they also
             // kill the flash), so no posted step can re-light
-            // the torch after the app is gone.
+            // the torch after the app is gone. The timer goes
+            // too — killing the app does not keep it.
+            timerHandler.removeCallbacks(timerRunnable)
             stopSos()
             stopStrobe()
             runCatching { torch.setTorch(false) }

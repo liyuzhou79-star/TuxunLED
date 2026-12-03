@@ -33,4 +33,15 @@
     <string name="tamper_title">安装包提醒</string>
     <string name="tamper_text">这个安装包不是官方版本，请从官方发布页下载。手电本身还能正常用。</string>
     <string name="tamper_dismiss">我知道了</string>
+    <string name="timer_label">定时关闭</string>
+    <string name="timer_none">不定时</string>
+    <string name="timer_5">5分钟</string>
+    <string name="timer_10">10分钟</string>
+    <string name="timer_30">30分钟</string>
+    <string name="timer_60">60分钟</string>
+    <string name="timer_remaining">%1$s 后自动关闭</string>
+    <string name="timer_starts_when_on">开灯后 %1$d 分钟自动关闭</string>
+    <string name="timer_done_title">时间到了</string>
+    <string name="timer_done_text">灯已经自动关了。</string>
+    <string name="timer_done_dismiss">我知道了</string>
 </resources>

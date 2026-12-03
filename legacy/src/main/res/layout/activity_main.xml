@@ -127,6 +127,77 @@
             android:textSize="16sp" />
     </LinearLayout>
 
+    <!-- Timer row (v0.7.0), at the bottom (design card): five
+         presets — never, 5, 10, 30, 60 minutes. Same button
+         family as the mode row; the selected one is amber
+         (set in code). The countdown line below only shows
+         while a preset is armed. -->
+    <TextView
+        android:id="@+id/timer_label_text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:text="@string/timer_label"
+        android:textColor="@color/text_secondary"
+        android:textSize="14sp" />
+
+    <LinearLayout
+        android:id="@+id/timer_row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/timer_none_button"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:text="@string/timer_none"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/timer_5_button"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:text="@string/timer_5"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/timer_10_button"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:text="@string/timer_10"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/timer_30_button"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:text="@string/timer_30"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/timer_60_button"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:text="@string/timer_60"
+            android:textSize="14sp" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/timer_remaining_text"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:textColor="@color/text_secondary"
+        android:textSize="14sp"
+        android:visibility="gone" />
+
     <Button
         android:id="@+id/allow_button"
         android:layout_width="wrap_content"

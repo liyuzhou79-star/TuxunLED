@@ -12,8 +12,8 @@ android {
         applicationId = "com.tuxunled.android"
         minSdk = 29
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.6.0"
+        versionCode = 7
+        versionName = "0.7.0"
     }
 
     // Pinned signing for every build: the keystore committed at

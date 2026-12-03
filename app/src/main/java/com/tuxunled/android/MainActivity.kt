@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -73,6 +74,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.tuxunled.android.ui.theme.TuxunLEDTheme
 import com.tuxunled.shared.STROBE_DEFAULT_PERCENT
+import com.tuxunled.shared.TimerPreset
+import com.tuxunled.shared.formatTimerRemaining
 import com.tuxunled.shared.screenBrightnessForPercent
 import com.tuxunled.shared.sosCycle
 import com.tuxunled.shared.strobeHalfPeriodMs
@@ -172,6 +175,17 @@ fun TuxunLEDApp(torch: TorchController) {
         context.getSharedPreferences("tuxunled_prefs", Context.MODE_PRIVATE)
     }
     var showStrobeWarning by remember { mutableStateOf(false) }
+    // Auto-off timer (v0.7.0): the light turns itself off after
+    // 5/10/30/60 minutes, or never (NONE, the default). The
+    // countdown only ticks while the light is on — the preset
+    // waits if the light is off, and starts the moment it is
+    // turned on. Switching modes does not cancel it; turning
+    // the light off by hand does. The remaining time survives
+    // a rotation (rememberSaveable); killing the app does not
+    // keep it — there is no background keep-alive.
+    var timerPreset by rememberSaveable { mutableStateOf(TimerPreset.NONE) }
+    var timerRemainingMs by rememberSaveable { mutableStateOf(0L) }
+    var showTimerDone by remember { mutableStateOf(false) }
     // True only while the screen itself is the light.
     val screenLight = isScreenMode && torchOn && brightness > 0
     // The button face / halo follow the blink in SOS and
@@ -185,6 +199,35 @@ fun TuxunLEDApp(torch: TorchController) {
         torchOn && strobeBlink
     } else {
         torchOn
+    }
+
+    // Cancel the auto-off timer: back to "never", no countdown.
+    // Called whenever the light is turned off by hand — power
+    // button, slider dragged to dark, or the flash failing to
+    // light. Switching modes does NOT cancel it (see switchMode).
+    fun cancelTimer() {
+        timerPreset = TimerPreset.NONE
+        timerRemainingMs = 0L
+    }
+
+    // Turn the light off for the timer: the flash is killed at
+    // once, and the SOS/strobe loops see torchOn go false at
+    // their next guard check and stop. The screen SideEffect
+    // restores the system brightness when screenLight goes false.
+    fun turnOffLight() {
+        runCatching { torch.setTorch(false) }
+        torchOn = false
+        torchError = false
+    }
+
+    // Pick a timer preset: tapping a preset arms it (the
+    // countdown starts at once if the light is already on, or
+    // waits for the next switch-on). Tapping the preset that
+    // is already running restarts it from the full time.
+    fun selectTimer(preset: TimerPreset) {
+        timerPreset = preset
+        timerRemainingMs = preset.millis
+        haptics.light()
     }
 
     // Mode switch, declared BEFORE any lambda that calls it
@@ -245,6 +288,7 @@ fun TuxunLEDApp(torch: TorchController) {
                         if (!torch.setTorch(true, brightness)) {
                             torchOn = false
                             torchError = true
+                            cancelTimer()
                         } else {
                             torchError = false
                         }
@@ -253,6 +297,7 @@ fun TuxunLEDApp(torch: TorchController) {
                         // goes out and the status line says why
                         // (see statusKind).
                         torchOn = false
+                        cancelTimer()
                     }
                 }
             }
@@ -323,6 +368,7 @@ fun TuxunLEDApp(torch: TorchController) {
                         sosBlink = false
                         torchOn = false
                         torchError = true
+                        cancelTimer()
                         return@LaunchedEffect
                     }
                 } else {
@@ -365,6 +411,7 @@ fun TuxunLEDApp(torch: TorchController) {
                 strobeBlink = false
                 torchOn = false
                 torchError = true
+                cancelTimer()
                 return@LaunchedEffect
             }
             delay(strobeHalfPeriodMs(strobePercent))
@@ -372,6 +419,31 @@ fun TuxunLEDApp(torch: TorchController) {
             runCatching { torch.setTorch(false) }
             strobeBlink = false
             delay(strobeHalfPeriodMs(strobePercent))
+        }
+    }
+
+    // Auto-off timer (v0.7.0): ticks once a second while a
+    // preset is armed and the light is on. The remaining time
+    // is the source of truth, so a re-tap (restart) or a
+    // rotation (state restored) just picks up where it is. At
+    // zero the light goes off and a plain-language note pops
+    // up. The effect is keyed on the armed-and-lit state, so
+    // it stops the moment the light goes off and resumes the
+    // moment it comes back on — the timer pauses with the
+    // light instead of running down while it is dark.
+    val timerActive = timerPreset != TimerPreset.NONE && torchOn
+    LaunchedEffect(timerActive) {
+        if (!timerActive) return@LaunchedEffect
+        while (true) {
+            if (timerRemainingMs <= 0L) {
+                turnOffLight()
+                timerPreset = TimerPreset.NONE
+                timerRemainingMs = 0L
+                showTimerDone = true
+                return@LaunchedEffect
+            }
+            delay(1000L)
+            timerRemainingMs = (timerRemainingMs - 1000L).coerceAtLeast(0L)
         }
     }
 
@@ -525,6 +597,7 @@ fun TuxunLEDApp(torch: TorchController) {
                                     torchOn = next
                                     if (!next) {
                                         runCatching { torch.setTorch(false) }
+                                        cancelTimer()
                                     } else {
                                         torchError = false
                                     }
@@ -540,6 +613,7 @@ fun TuxunLEDApp(torch: TorchController) {
                                         brightness = 100
                                     }
                                     torchOn = next
+                                    if (!next) cancelTimer()
                                     torchError = false
                                     haptics.click()
                                     return@FilledIconButton
@@ -557,6 +631,7 @@ fun TuxunLEDApp(torch: TorchController) {
                                 }
                                 if (torch.setTorch(next, level)) {
                                     torchOn = next
+                                    if (!next) cancelTimer()
                                     torchError = false
                                     haptics.click()
                                 } else {
@@ -755,6 +830,7 @@ fun TuxunLEDApp(torch: TorchController) {
                                     // to 0% turns the light off.
                                     if (torchOn && percent <= 0) {
                                         torchOn = false
+                                        cancelTimer()
                                     }
                                 } else if (isSosMode) {
                                     // SOS: the loop reads the
@@ -766,12 +842,14 @@ fun TuxunLEDApp(torch: TorchController) {
                                     if (torchOn && percent <= 0) {
                                         torchOn = false
                                         runCatching { torch.setTorch(false) }
+                                        cancelTimer()
                                     }
                                 } else if (torchOn) {
                                     if (percent <= 0) {
                                         // Dragged to dark: light out.
                                         torch.setTorch(false)
                                         torchOn = false
+                                        cancelTimer()
                                     } else {
                                         torch.applyBrightness(percent)
                                     }
@@ -891,6 +969,94 @@ fun TuxunLEDApp(torch: TorchController) {
                             }
                         )
                     }
+                    // Timer row (v0.7.0), at the bottom (design
+                    // card): five presets — never, 5, 10, 30, 60
+                    // minutes. Same segmented family as the mode
+                    // row, so it reads as one page; the current
+                    // preset is highlighted. Tapping a preset arms
+                    // it at once; the countdown line below shows
+                    // the time left, refreshing every second.
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        text = stringResource(R.string.timer_label),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp),
+                        textAlign = TextAlign.Start
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    SingleChoiceSegmentedButtonRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp)
+                    ) {
+                        TimerPreset.values().forEachIndexed { index, preset ->
+                            SegmentedButton(
+                                selected = timerPreset == preset,
+                                onClick = { selectTimer(preset) },
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index,
+                                    count = TimerPreset.values().size
+                                ),
+                                label = {
+                                    Text(
+                                        stringResource(
+                                            when (preset) {
+                                                TimerPreset.NONE ->
+                                                    R.string.timer_none
+                                                TimerPreset.FIVE ->
+                                                    R.string.timer_5
+                                                TimerPreset.TEN ->
+                                                    R.string.timer_10
+                                                TimerPreset.THIRTY ->
+                                                    R.string.timer_30
+                                                TimerPreset.SIXTY ->
+                                                    R.string.timer_60
+                                            }
+                                        ),
+                                        // Five segments in one row:
+                                        // labelMedium so the three
+                                        // characters of "不定时"
+                                        // still fit on a narrow phone.
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                }
+                            )
+                        }
+                    }
+                    // Countdown line: only while a preset is armed.
+                    // The text itself swaps every second with no
+                    // fade (a fade per second would flicker); the
+                    // whole line fades in and out when the timer
+                    // starts or stops (300ms).
+                    Spacer(Modifier.height(8.dp))
+                    AnimatedVisibility(
+                        visible = timerPreset != TimerPreset.NONE,
+                        enter = fadeIn(animationSpec = tween(300)),
+                        exit = fadeOut(animationSpec = tween(300))
+                    ) {
+                        Text(
+                            text = if (torchOn) {
+                                stringResource(
+                                    R.string.timer_remaining,
+                                    formatTimerRemaining(timerRemainingMs)
+                                )
+                            } else {
+                                stringResource(
+                                    R.string.timer_starts_when_on,
+                                    timerPreset.minutes
+                                )
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp)
+                        )
+                    }
                 }
         }
         if (showRationale) {
@@ -921,6 +1087,18 @@ fun TuxunLEDApp(torch: TorchController) {
                 confirmButton = {
                     TextButton(onClick = { showStrobeWarning = false }) {
                         Text(stringResource(R.string.strobe_warning_dismiss))
+                    }
+                }
+            )
+        }
+        if (showTimerDone) {
+            AlertDialog(
+                onDismissRequest = { showTimerDone = false },
+                title = { Text(stringResource(R.string.timer_done_title)) },
+                text = { Text(stringResource(R.string.timer_done_text)) },
+                confirmButton = {
+                    TextButton(onClick = { showTimerDone = false }) {
+                        Text(stringResource(R.string.timer_done_dismiss))
                     }
                 }
             )
