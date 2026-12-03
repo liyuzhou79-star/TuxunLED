@@ -72,7 +72,14 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.tuxunled.android.ui.theme.TuxunLEDTheme
 import com.tuxunled.shared.screenBrightnessForPercent
+import com.tuxunled.shared.sosCycle
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
+
+/** The light mode. Stored as an Int ordinal in rememberSaveable
+ * (an Int saves with no custom Saver; the enum itself would
+ * need one). 0 = torch, 1 = screen, 2 = SOS. */
+private enum class LightMode { TORCH, SCREEN, SOS }
 
 class MainActivity : ComponentActivity() {
     private lateinit var torch: TorchController
@@ -123,43 +130,78 @@ fun TuxunLEDApp(torch: TorchController) {
     val haptics = remember { Haptics(context) }
     val noFlash = !torch.hasFlash
     val brightnessSupported = torch.supportsBrightness
-    // Mode: flashlight (torch) or screen light. Only two modes
-    // in v0.4.0 — SOS and strobe come in later versions, so no
-    // dead buttons are shown for them. Screen mode needs no
-    // flash and no camera permission, so it also works on
-    // flash-less devices. The on/off state is shared: torchOn
-    // means "the light is on" in whichever mode is active.
-    // rememberSaveable so a rotation keeps the mode (and the
-    // light stays on across it, like the torch does).
-    var isScreenMode by rememberSaveable { mutableStateOf(false) }
+    // Mode: torch, screen light, or SOS. Three modes since
+    // v0.5.0 — strobe comes in a later version, so no dead
+    // button is shown for it. Screen mode needs no flash and
+    // no camera permission, so it also works on flash-less
+    // devices; SOS needs the flash, so its button is disabled
+    // there. The on/off state is shared: torchOn means "the
+    // light is on" in whichever mode is active. rememberSaveable
+    // so a rotation keeps the mode (and the light stays on
+    // across it, like the torch does).
+    var modeIndex by rememberSaveable {
+        mutableStateOf(LightMode.TORCH.ordinal)
+    }
+    val mode = LightMode.values()[modeIndex]
+    val isScreenMode = mode == LightMode.SCREEN
+    val isSosMode = mode == LightMode.SOS
+    // SOS blink phase (v0.5.0): the loop sets this on every
+    // step, so the button face and halo pulse in Morse rhythm
+    // with the real flash. It only matters while torchOn is
+    // true in SOS mode, so a stale value can never show.
+    var sosBlink by remember { mutableStateOf(false) }
     // True only while the screen itself is the light.
     val screenLight = isScreenMode && torchOn && brightness > 0
+    // The button face / halo follow the blink in SOS mode, and
+    // the plain on/off state in the other modes. The icon
+    // itself stays steady (FlashlightOn) during SOS — a 300ms
+    // icon crossfade fighting 200ms blinks would only flicker.
+    val buttonLit = if (isSosMode) torchOn && sosBlink else torchOn
 
     // Mode switch, declared BEFORE any lambda that calls it
     // (a local fun referenced from a lambda body must be
     // declared first — a forward reference fails to compile).
-    fun switchMode(toScreen: Boolean) {
-        if (isScreenMode == toScreen) return
-        if (toScreen) {
-            // Kill the flash; torchOn stays as the light-on state.
-            if (torchOn) {
-                runCatching { torch.setTorch(false) }
+    fun switchMode(to: LightMode) {
+        if (mode == to) return
+        // SOS stops the moment we leave it: kill the flash
+        // first. The SOS loop's per-step guard sees the mode
+        // change and returns without touching the torch, so
+        // whatever switchMode does here is final.
+        if (isSosMode) {
+            runCatching { torch.setTorch(false) }
+        }
+        when (to) {
+            LightMode.SCREEN -> {
+                // Kill the flash; torchOn stays as the light-on
+                // state.
+                if (torchOn) {
+                    runCatching { torch.setTorch(false) }
+                }
+                modeIndex = LightMode.SCREEN.ordinal
             }
-            isScreenMode = true
-        } else {
-            isScreenMode = false
-            if (torchOn) {
-                if (hasPermission && !noFlash) {
-                    if (!torch.setTorch(true, brightness)) {
-                        torchOn = false
-                        torchError = true
+            LightMode.SOS -> {
+                // SOS is on by itself: entering it starts the
+                // signal whatever the power switch said before.
+                torchOn = true
+                torchError = false
+                modeIndex = LightMode.SOS.ordinal
+            }
+            LightMode.TORCH -> {
+                modeIndex = LightMode.TORCH.ordinal
+                if (torchOn) {
+                    if (hasPermission && !noFlash) {
+                        if (!torch.setTorch(true, brightness)) {
+                            torchOn = false
+                            torchError = true
+                        } else {
+                            torchError = false
+                        }
                     } else {
-                        torchError = false
+                        // No flash / no permission: the light
+                        // goes out and the status line says why
+                        // (see statusKind).
+                        torchOn = false
                     }
-                } else {
-                    // No flash / no permission: the light goes out
-                    // and the status line says why (see statusKind).
-                    torchOn = false
                 }
             }
         }
@@ -192,6 +234,51 @@ fun TuxunLEDApp(torch: TorchController) {
             window.clearFlags(
                 WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
             )
+        }
+    }
+
+    // SOS signal (v0.5.0): ...---... looped, from the shared
+    // sosCycle() steps. The loop only touches the hardware
+    // while its guard still holds — every way out (power off,
+    // mode switch, app exit) turns the torch off synchronously
+    // at the site that caused it, so the loop never has to,
+    // and no step can re-light the torch after the stop. The
+    // per-step guard re-reads the mode and the on-state, so a
+    // stop that lands mid-cycle is seen at the next step.
+    val sosActive = isSosMode && torchOn
+    LaunchedEffect(sosActive) {
+        if (!sosActive) return@LaunchedEffect
+        if (noFlash || !hasPermission) {
+            // No flash to blink with, or no permission to use
+            // it: stop, and let the status line say why.
+            torchOn = false
+            return@LaunchedEffect
+        }
+        while (true) {
+            for (step in sosCycle()) {
+                if (!isSosMode || !torchOn) return@LaunchedEffect
+                if (step.on) {
+                    if (brightness <= 0) {
+                        // Dragged to dark: this step stays dark
+                        // but the signal keeps running.
+                        runCatching { torch.setTorch(false) }
+                        sosBlink = false
+                    } else if (torch.setTorch(true, brightness)) {
+                        sosBlink = true
+                        torchError = false
+                    } else {
+                        runCatching { torch.setTorch(false) }
+                        sosBlink = false
+                        torchOn = false
+                        torchError = true
+                        return@LaunchedEffect
+                    }
+                } else {
+                    runCatching { torch.setTorch(false) }
+                    sosBlink = false
+                }
+                delay(step.durationMs)
+            }
         }
     }
 
@@ -284,9 +371,11 @@ fun TuxunLEDApp(torch: TorchController) {
                     // alpha 0 -> 1, same spring; it animates out
                     // in reverse when the torch goes off. The halo
                     // belongs to the flash only — in screen mode
-                    // the white screen itself is the light.
+                    // the white screen itself is the light. In
+                    // SOS mode it follows the blink, so the glow
+                    // pulses in Morse rhythm with the real flash.
                     val haloProgress by animateFloatAsState(
-                        targetValue = if (torchOn && !isScreenMode) 1f else 0f,
+                        targetValue = if (buttonLit && !isScreenMode) 1f else 0f,
                         animationSpec = spring(
                             stiffness = 400f,
                             dampingRatio = 0.25f
@@ -316,6 +405,29 @@ fun TuxunLEDApp(torch: TorchController) {
                         )
                         FilledIconButton(
                             onClick = {
+                                if (isSosMode) {
+                                    // SOS: the power button starts
+                                    // and stops the signal. Turning
+                                    // it off kills the flash at
+                                    // once; turning it on restarts
+                                    // the loop (the LaunchedEffect
+                                    // picks the state change up).
+                                    // A stored 0% is bumped back
+                                    // to full first, like the other
+                                    // modes.
+                                    val next = !torchOn
+                                    if (next && brightness <= 0) {
+                                        brightness = 100
+                                    }
+                                    torchOn = next
+                                    if (!next) {
+                                        runCatching { torch.setTorch(false) }
+                                    } else {
+                                        torchError = false
+                                    }
+                                    haptics.click()
+                                    return@FilledIconButton
+                                }
                                 if (isScreenMode) {
                                     // Screen light: no flash and no
                                     // permission needed, so it works
@@ -353,12 +465,12 @@ fun TuxunLEDApp(torch: TorchController) {
                                 .scale(scale),
                             shape = CircleShape,
                             colors = IconButtonDefaults.filledIconButtonColors(
-                                containerColor = if (torchOn) {
+                                containerColor = if (buttonLit) {
                                     Color(0xFFFFC107)
                                 } else {
                                     MaterialTheme.colorScheme.surfaceVariant
                                 },
-                                contentColor = if (torchOn) {
+                                contentColor = if (buttonLit) {
                                     Color.Black
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant
@@ -404,6 +516,8 @@ fun TuxunLEDApp(torch: TorchController) {
                         noFlash -> "noFlash"
                         !hasPermission -> "needPermission"
                         torchError -> "error"
+                        isSosMode && torchOn -> "sosOn"
+                        isSosMode -> "sosOff"
                         torchOn -> "on"
                         else -> "off"
                     }
@@ -429,6 +543,8 @@ fun TuxunLEDApp(torch: TorchController) {
                                     R.string.need_permission
                                 )
                                 "error" -> stringResource(R.string.torch_error)
+                                "sosOn" -> stringResource(R.string.status_sos_on)
+                                "sosOff" -> stringResource(R.string.status_sos_off)
                                 "on" -> stringResource(
                                     R.string.status_on_brightness, brightness
                                 )
@@ -503,6 +619,17 @@ fun TuxunLEDApp(torch: TorchController) {
                                     if (torchOn && percent <= 0) {
                                         torchOn = false
                                     }
+                                } else if (isSosMode) {
+                                    // SOS: the loop reads the
+                                    // brightness on its next step,
+                                    // so a drag just takes effect
+                                    // then. Dragging to 0% stops
+                                    // the signal, like the other
+                                    // modes.
+                                    if (torchOn && percent <= 0) {
+                                        torchOn = false
+                                        runCatching { torch.setTorch(false) }
+                                    }
                                 } else if (torchOn) {
                                     if (percent <= 0) {
                                         // Dragged to dark: light out.
@@ -552,11 +679,13 @@ fun TuxunLEDApp(torch: TorchController) {
                     }
                     // Mode row, always visible — even on flash-less
                     // devices, where the screen is the only light.
-                    // Only two modes in v0.4.0: SOS and strobe come
-                    // in later versions, so no dead buttons for
-                    // them. SegmentedButton highlights the current
-                    // mode; switching fades the status line and the
-                    // background (300ms) instead of jumping.
+                    // Three modes since v0.5.0: strobe comes in a
+                    // later version, so no dead button for it.
+                    // SOS needs the flash, so it is disabled on
+                    // flash-less devices. SegmentedButton
+                    // highlights the current mode; switching fades
+                    // the status line and the background (300ms)
+                    // instead of jumping.
                     Spacer(Modifier.height(16.dp))
                     SingleChoiceSegmentedButtonRow(
                         modifier = Modifier
@@ -564,10 +693,10 @@ fun TuxunLEDApp(torch: TorchController) {
                             .padding(horizontal = 24.dp)
                     ) {
                         SegmentedButton(
-                            selected = !isScreenMode,
-                            onClick = { switchMode(false) },
+                            selected = mode == LightMode.TORCH,
+                            onClick = { switchMode(LightMode.TORCH) },
                             shape = SegmentedButtonDefaults.itemShape(
-                                index = 0, count = 2
+                                index = 0, count = 3
                             ),
                             label = {
                                 Text(
@@ -578,13 +707,27 @@ fun TuxunLEDApp(torch: TorchController) {
                         )
                         SegmentedButton(
                             selected = isScreenMode,
-                            onClick = { switchMode(true) },
+                            onClick = { switchMode(LightMode.SCREEN) },
                             shape = SegmentedButtonDefaults.itemShape(
-                                index = 1, count = 2
+                                index = 1, count = 3
                             ),
                             label = {
                                 Text(
                                     stringResource(R.string.mode_screen),
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
+                        )
+                        SegmentedButton(
+                            selected = isSosMode,
+                            onClick = { switchMode(LightMode.SOS) },
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = 2, count = 3
+                            ),
+                            enabled = !noFlash,
+                            label = {
+                                Text(
+                                    stringResource(R.string.mode_sos),
                                     style = MaterialTheme.typography.labelLarge
                                 )
                             }

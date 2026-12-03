@@ -11,8 +11,8 @@ android {
         applicationId = "com.tuxunled.android.legacy"
         minSdk = 21
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.5.0"
     }
 
     // Same pinned test signing as the modern module: the keystore

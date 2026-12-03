@@ -10,6 +10,9 @@
     <string name="brightness_unsupported">这台手机的闪光灯不支持调亮度</string>
     <string name="mode_torch">手电</string>
     <string name="mode_screen">屏幕</string>
+    <string name="mode_sos">SOS</string>
+    <string name="status_sos_on">SOS 求救信号·发送中</string>
+    <string name="status_sos_off">SOS 求救信号·已关闭</string>
     <string name="status_screen_on_brightness">屏幕手电·亮度 %1$d%%</string>
     <string name="status_screen_off">屏幕手电·已关闭</string>
     <string name="no_flash">此设备没有闪光灯</string>
