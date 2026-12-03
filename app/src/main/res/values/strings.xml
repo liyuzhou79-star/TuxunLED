@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TuxunLED</string>
+    <string name="status_off">已关闭</string>
+    <string name="status_on">已开启</string>
+    <string name="no_flash">此设备没有闪光灯</string>
+    <string name="need_permission">需要相机权限才能开灯</string>
+    <string name="torch_error">打不开闪光灯，请重试</string>
+    <string name="permission_title">为什么要相机权限？</string>
+    <string name="permission_text">手电筒要靠相机闪光灯发光，所以要申请相机权限。只用来开关闪光灯，不会拍照，也不会联网。</string>
+    <string name="allow">允许</string>
+    <string name="not_now">暂不</string>
+    <string name="allow_permission_button">允许相机权限</string>
+    <string name="turn_on_desc">打开手电</string>
+    <string name="turn_off_desc">关闭手电</string>
+</resources>

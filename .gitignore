@@ -1,0 +1,7 @@
+/local.properties
+/.idea/
+/build
+/app/build
+/legacy/build
+*.iml
+.gradle
