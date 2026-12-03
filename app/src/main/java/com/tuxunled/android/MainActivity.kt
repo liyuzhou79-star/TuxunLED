@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -19,6 +20,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -38,11 +41,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -91,6 +96,13 @@ private enum class LightMode { TORCH, SCREEN, SOS, STROBE }
 class MainActivity : ComponentActivity() {
     private lateinit var torch: TorchController
 
+    override fun attachBaseContext(newBase: Context) {
+        // Language (v0.8.0): wrap the base context with the
+        // stored language, so resources load in the right
+        // language from the first frame.
+        super.attachBaseContext(LocaleHelper.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -122,7 +134,15 @@ fun TuxunLEDApp(torch: TorchController) {
         )
     }
     var showRationale by remember { mutableStateOf(false) }
-    var torchOn by remember { mutableStateOf(false) }
+    // Initialised from the controller, not from a hard-coded
+    // false: after a rotation (or a language switch, which
+    // recreates the activity) the hardware torch is still on,
+    // and the UI must say so instead of showing "off" while
+    // the flash is lit. Screen mode is the exception — there
+    // the flash is off, so a recreate turns the screen light
+    // off; the mode itself is rememberSaveable, so one tap
+    // brings it back.
+    var torchOn by remember { mutableStateOf(torch.isOn) }
     var torchError by remember { mutableStateOf(false) }
     // Tamper warning: shown once per launch when the install is
     // not signed with the official key. Only a warning — the
@@ -135,6 +155,9 @@ fun TuxunLEDApp(torch: TorchController) {
     // remembered for the next time the torch is switched on.
     var brightness by remember { mutableStateOf(100) }
     val haptics = remember { Haptics(context) }
+    // Overheat watch (v0.8.0): battery temperature + system
+    // thermal status, checked while the light is on.
+    val overheatMonitor = remember { OverheatMonitor(context) }
     val noFlash = !torch.hasFlash
     val brightnessSupported = torch.supportsBrightness
     // Mode: torch, screen light, SOS, or strobe. Four modes
@@ -186,6 +209,17 @@ fun TuxunLEDApp(torch: TorchController) {
     var timerPreset by rememberSaveable { mutableStateOf(TimerPreset.NONE) }
     var timerRemainingMs by rememberSaveable { mutableStateOf(0L) }
     var showTimerDone by remember { mutableStateOf(false) }
+    // Settings navigation (v0.8.0): "home" or one of the
+    // settings screens. rememberSaveable, so a language switch
+    // (which recreates the activity) lands back on the same
+    // page instead of dropping the user on the home screen.
+    var screen by rememberSaveable { mutableStateOf("home") }
+    // Overheat dialog (v0.8.0): "remind" or "close", or null
+    // when nothing is showing. overheatWarned stops the same
+    // round from warning twice; it resets when the light goes
+    // off, so the next switch-on is watched again.
+    var overheatDialog by remember { mutableStateOf<String?>(null) }
+    var overheatWarned by remember { mutableStateOf(false) }
     // True only while the screen itself is the light.
     val screenLight = isScreenMode && torchOn && brightness > 0
     // The button face / halo follow the blink in SOS and
@@ -447,6 +481,36 @@ fun TuxunLEDApp(torch: TorchController) {
         }
     }
 
+    // Overheat stop (v0.8.0): while the light is on, check the
+    // battery temperature and the system thermal status every 15
+    // seconds. On trigger, either turn the light off at once
+    // (the default) or warn and keep the light on — the user's
+    // choice in Settings. Only one warning per round: the flag
+    // resets when the light goes off, so the next switch-on is
+    // watched again. A check runs at once on switch-on too, so
+    // a still-hot phone does not get a free 15 seconds.
+    LaunchedEffect(torchOn) {
+        if (!torchOn) {
+            overheatWarned = false
+            return@LaunchedEffect
+        }
+        while (true) {
+            if (!overheatWarned && overheatMonitor.isOverheated()) {
+                overheatWarned = true
+                if (overheatMonitor.actionClose) {
+                    turnOffLight()
+                    cancelTimer()
+                    overheatDialog = "close"
+                } else {
+                    overheatDialog = "remind"
+                    haptics.click()
+                }
+            }
+            delay(15_000L)
+            if (!torchOn) return@LaunchedEffect
+        }
+    }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -487,11 +551,37 @@ fun TuxunLEDApp(torch: TorchController) {
             animationSpec = tween(300),
             label = "screenBg"
         )
+        // Settings navigation (v0.8.0): the settings screens
+        // overlay the home screen; the home composition stays
+        // alive underneath, so a running light (torch, SOS,
+        // strobe, screen) keeps running while the user is in
+        // settings. Back goes one level up, not out of the app.
+        BackHandler(enabled = screen != "home") {
+            screen = when (screen) {
+                "overheat", "language", "about" -> "settings"
+                else -> "home"
+            }
+        }
+        Box(Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = screenBg,
             topBar = {
                 CenterAlignedTopAppBar(
                     title = { Text(stringResource(R.string.app_name)) },
+                    actions = {
+                        // Settings (v0.8.0): the gear opens the
+                        // settings page (overheat stop, language,
+                        // about). The light keeps running while
+                        // the user is in settings.
+                        IconButton(onClick = { screen = "settings" }) {
+                            Icon(
+                                Icons.Filled.Settings,
+                                contentDescription = stringResource(
+                                    R.string.settings_desc
+                                )
+                            )
+                        }
+                    },
                     colors = TopAppBarDefaults
                         .centerAlignedTopAppBarColors(
                             containerColor = screenBg,
@@ -1059,6 +1149,55 @@ fun TuxunLEDApp(torch: TorchController) {
                     }
                 }
         }
+            // The settings layer (v0.8.0): a full-screen overlay
+            // on top of the home screen. Sub-pages crossfade and
+            // slide (300ms); leaving settings fades the whole
+            // layer out.
+            AnimatedVisibility(
+                visible = screen != "home",
+                enter = fadeIn(animationSpec = tween(300)) +
+                    slideInHorizontally(
+                        animationSpec = tween(300)
+                    ) { it / 3 },
+                exit = fadeOut(animationSpec = tween(300)) +
+                    slideOutHorizontally(
+                        animationSpec = tween(300)
+                    ) { -it / 3 }
+            ) {
+                AnimatedContent(
+                    targetState = screen,
+                    transitionSpec = {
+                        (fadeIn(animationSpec = tween(300)) +
+                            slideInHorizontally(
+                                animationSpec = tween(300)
+                            ) { it / 3 }) togetherWith
+                            (fadeOut(animationSpec = tween(300)) +
+                                slideOutHorizontally(
+                                    animationSpec = tween(300)
+                                ) { -it / 3 })
+                    },
+                    label = "settingsScreen"
+                ) { current ->
+                    when (current) {
+                        "settings" -> SettingsScreen(
+                            onBack = { screen = "home" },
+                            onNavigate = { screen = it },
+                            versionName = BuildConfig.VERSION_NAME
+                        )
+                        "overheat" -> OverheatScreen(
+                            onBack = { screen = "settings" }
+                        )
+                        "language" -> LanguageScreen(
+                            onBack = { screen = "settings" }
+                        )
+                        "about" -> AboutScreen(
+                            onBack = { screen = "settings" }
+                        )
+                        else -> Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
         if (showRationale) {
             AlertDialog(
                 onDismissRequest = { showRationale = false },
@@ -1111,6 +1250,36 @@ fun TuxunLEDApp(torch: TorchController) {
                 confirmButton = {
                     TextButton(onClick = { showTamperWarning = false }) {
                         Text(stringResource(R.string.tamper_dismiss))
+                    }
+                }
+            )
+        }
+        // Overheat stop (v0.8.0): "close" means the light was
+        // already turned off for cooling down; "remind" means
+        // the light is still on and the user decides.
+        if (overheatDialog != null) {
+            val isClose = overheatDialog == "close"
+            AlertDialog(
+                onDismissRequest = { overheatDialog = null },
+                title = {
+                    Text(
+                        stringResource(
+                            if (isClose) R.string.overheat_close_title
+                            else R.string.overheat_warn_title
+                        )
+                    )
+                },
+                text = {
+                    Text(
+                        stringResource(
+                            if (isClose) R.string.overheat_close_text
+                            else R.string.overheat_warn_text
+                        )
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = { overheatDialog = null }) {
+                        Text(stringResource(R.string.overheat_dismiss))
                     }
                 }
             )
