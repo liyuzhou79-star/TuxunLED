@@ -15,9 +15,6 @@
     <string name="status_strobe_on">Стробоскоп · %1$d раз в секунду</string>
     <string name="status_strobe_off">Стробоскоп · Выключен</string>
     <string name="strobe_value">%1$d раз в секунду</string>
-    <string name="strobe_warning_title">Предупреждение о стробоскопе</string>
-    <string name="strobe_warning_text">Мигающий свет может вызвать дискомфорт. Если у вас фотосенситивная эпилепсия, не смотрите на него. Показывается только один раз.</string>
-    <string name="strobe_warning_dismiss">Понятно</string>
     <string name="status_screen_on_brightness">Экран-фонарь · Яркость %1$d%%</string>
     <string name="status_screen_off">Экран-фонарь · Выключен</string>
     <string name="no_flash">На этом устройстве нет вспышки</string>
@@ -64,7 +61,6 @@
     <string name="overheat_warn_text">Батарея очень горячая. Выключите свет и дайте ему остыть. Свет пока ещё горит.</string>
     <string name="overheat_close_title">Слишком горячо — свет выключен</string>
     <string name="overheat_close_text">Свет выключился сам. Дайте ему остыть, прежде чем включать снова.</string>
-    <string name="overheat_dismiss">Понятно</string>
     <string name="language_title">Язык</string>
     <string name="language_follow_system">Как в системе</string>
     <string name="language_note">Применяется сразу. Перезапуск не нужен.</string>
@@ -75,4 +71,12 @@
     <string name="about_intro">О приложении</string>
     <string name="about_intro_text">Бесплатный фонарь с открытым кодом. Без рекламы, без интернета, без учётной записи.</string>
     <string name="about_copied">Ссылка скопирована</string>
+    <string name="signal_confirm_title">Подтвердите перед запуском</string>
+    <string name="signal_confirm_text">SOS и стробоскоп заставляют вспышку быстро мигать. Это может вызвать дискомфорт; людям с фотосенситивной эпилепсией не следует смотреть прямо на вспышку.</string>
+    <string name="signal_confirm_ack">Я понимаю</string>
+    <string name="signal_confirm_ok">OK</string>
+    <string name="signal_confirm_cancel">Отмена</string>
+    <string name="overheat_continue">Продолжить использование</string>
+    <string name="overheat_cool_down">Выключить и дать остыть</string>
+    <string name="overheat_master_desc">Когда включено, при перегреве телефон предупредит или сам выключит свет.</string>
 </resources>

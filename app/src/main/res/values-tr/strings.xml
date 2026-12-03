@@ -15,9 +15,6 @@
     <string name="status_strobe_on">Strobe · Saniyede %1$d kez</string>
     <string name="status_strobe_off">Strobe · Kapalı</string>
     <string name="strobe_value">Saniyede %1$d kez</string>
-    <string name="strobe_warning_title">Strobe uyarısı</string>
-    <string name="strobe_warning_text">Yanıp sönen ışık rahatsız edebilir. Işığa duyarlı epilepsiniz varsa doğrudan bakmayın. Yalnızca bir kez gösterilir.</string>
-    <string name="strobe_warning_dismiss">Anladım</string>
     <string name="status_screen_on_brightness">Ekran ışığı · Parlaklık %1$d%%</string>
     <string name="status_screen_off">Ekran ışığı · Kapalı</string>
     <string name="no_flash">Bu cihazda flaş yok</string>
@@ -64,7 +61,6 @@
     <string name="overheat_warn_text">Pil çok ısındı. Işığı kapatıp biraz soğumasını bekleyin. Işık hâlâ açık.</string>
     <string name="overheat_close_title">Çok ısındı — ışık kapandı</string>
     <string name="overheat_close_text">Işık kendi kendine kapandı. Yeniden açmadan önce soğumasını bekleyin.</string>
-    <string name="overheat_dismiss">Anladım</string>
     <string name="language_title">Dil</string>
     <string name="language_follow_system">Sistemi izle</string>
     <string name="language_note">Hemen geçerli olur. Yeniden başlatmak gerekmez.</string>
@@ -75,4 +71,12 @@
     <string name="about_intro">Tanıtım</string>
     <string name="about_intro_text">Ücretsiz ve açık kaynaklı bir el feneri. Reklam yok, internet yok, hesap yok.</string>
     <string name="about_copied">Bağlantı kopyalandı</string>
+    <string name="signal_confirm_title">Başlamadan önce onaylayın</string>
+    <string name="signal_confirm_text">SOS ve flaşör, flaşı hızlıca yanıp söndürür. Rahatsızlık verebilir; ışığa duyarlı epilepsisi olanlar doğrudan bakmamalıdır.</string>
+    <string name="signal_confirm_ack">Anladım</string>
+    <string name="signal_confirm_ok">Tamam</string>
+    <string name="signal_confirm_cancel">İptal</string>
+    <string name="overheat_continue">Kullanmaya devam et</string>
+    <string name="overheat_cool_down">Kapat ve soğumaya bırak</string>
+    <string name="overheat_master_desc">Açıkken telefon çok ısınırsa otomatik olarak uyarır veya ışığı kapatır.</string>
 </resources>

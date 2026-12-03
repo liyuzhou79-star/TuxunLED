@@ -15,9 +15,6 @@
     <string name="status_strobe_on">頻閃·%1$d 次/秒</string>
     <string name="status_strobe_off">頻閃·已關閉</string>
     <string name="strobe_value">%1$d 次/秒</string>
-    <string name="strobe_warning_title">頻閃提醒</string>
-    <string name="strobe_warning_text">頻閃燈光可能引起不適，有光敏性癲癇的人請不要直視。只提醒這一次。</string>
-    <string name="strobe_warning_dismiss">我知道了</string>
     <string name="status_screen_on_brightness">螢幕手電·亮度 %1$d%%</string>
     <string name="status_screen_off">螢幕手電·已關閉</string>
     <string name="no_flash">此裝置沒有閃光燈</string>
@@ -64,7 +61,6 @@
     <string name="overheat_warn_text">電池已經很燙了，先關燈涼一涼吧。燈還亮著。</string>
     <string name="overheat_close_title">太燙了，已自動關燈</string>
     <string name="overheat_close_text">燈已經自動關了，涼一涼再開。</string>
-    <string name="overheat_dismiss">我知道了</string>
     <string name="language_title">語言選擇</string>
     <string name="language_follow_system">跟隨系統</string>
     <string name="language_note">切換後馬上生效，不用重啟。</string>
@@ -75,4 +71,12 @@
     <string name="about_intro">簡介</string>
     <string name="about_intro_text">免費開源的手電筒，無廣告，無連網，無帳號。</string>
     <string name="about_copied">連結已複製</string>
+    <string name="signal_confirm_title">開始前請確認</string>
+    <string name="signal_confirm_text">SOS 和頻閃會讓閃光燈快速閃爍，可能會引起不適；有光敏性癲癇的人請不要直視。</string>
+    <string name="signal_confirm_ack">我已知曉</string>
+    <string name="signal_confirm_ok">確定</string>
+    <string name="signal_confirm_cancel">取消</string>
+    <string name="overheat_continue">繼續使用</string>
+    <string name="overheat_cool_down">關燈涼一涼</string>
+    <string name="overheat_master_desc">開啟後，手機太燙時會自動提醒或關燈。</string>
 </resources>

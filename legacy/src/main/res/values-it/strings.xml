@@ -15,9 +15,6 @@
     <string name="status_strobe_on">Strobo · %1$d /s</string>
     <string name="status_strobe_off">Strobo · Spento</string>
     <string name="strobe_value">%1$d /s</string>
-    <string name="strobe_warning_title">Avviso strobo</string>
-    <string name="strobe_warning_text">La luce lampeggiante può dare fastidio. Se hai l\'epilessia fotosensibile, non guardarla direttamente. Appare una sola volta.</string>
-    <string name="strobe_warning_dismiss">Capito</string>
     <string name="status_screen_on_brightness">Luce schermo · Luminosità %1$d%%</string>
     <string name="status_screen_off">Luce schermo · Spenta</string>
     <string name="no_flash">Questo dispositivo non ha il flash</string>
@@ -64,7 +61,6 @@
     <string name="overheat_warn_text">La batteria è molto calda. Spegni la luce e lasciala raffreddare. La luce è ancora accesa.</string>
     <string name="overheat_close_title">Troppo caldo: la luce si è spenta</string>
     <string name="overheat_close_text">La luce si è spenta da sola. Lasciala raffreddare prima di riaccenderla.</string>
-    <string name="overheat_dismiss">Capito</string>
     <string name="language_title">Lingua</string>
     <string name="language_follow_system">Segui il sistema</string>
     <string name="language_note">Vale subito. Non serve riavviare.</string>
@@ -75,4 +71,12 @@
     <string name="about_intro">Presentazione</string>
     <string name="about_intro_text">Una torcia gratuita e open source. Niente pubblicità, niente internet, niente account.</string>
     <string name="about_copied">Link copiato</string>
+    <string name="signal_confirm_title">Conferma prima di iniziare</string>
+    <string name="signal_confirm_text">SOS e stroboscopio fanno lampeggiare il flash rapidamente. Può causare fastidio; le persone con epilessia fotosensibile non devono guardarlo direttamente.</string>
+    <string name="signal_confirm_ack">Ho capito</string>
+    <string name="signal_confirm_ok">OK</string>
+    <string name="signal_confirm_cancel">Annulla</string>
+    <string name="overheat_continue">Continua a usare</string>
+    <string name="overheat_cool_down">Spegni e lascia raffreddare</string>
+    <string name="overheat_master_desc">Se attivo, il telefono avvisa o spegne la luce automaticamente in caso di surriscaldamento.</string>
 </resources>

@@ -15,9 +15,6 @@
     <string name="status_strobe_on">Estroboscopio · %1$d /s</string>
     <string name="status_strobe_off">Estroboscopio · Apagado</string>
     <string name="strobe_value">%1$d /s</string>
-    <string name="strobe_warning_title">Aviso de estroboscopio</string>
-    <string name="strobe_warning_text">La luz intermitente puede causar molestias. Si tienes epilepsia fotosensible, no la mires directamente. Solo se muestra una vez.</string>
-    <string name="strobe_warning_dismiss">Entendido</string>
     <string name="status_screen_on_brightness">Luz de pantalla · Brillo %1$d%%</string>
     <string name="status_screen_off">Luz de pantalla · Apagada</string>
     <string name="no_flash">Este dispositivo no tiene flash</string>
@@ -64,7 +61,6 @@
     <string name="overheat_warn_text">La batería está muy caliente. Apaga la luz y deja que se enfríe. La luz sigue encendida.</string>
     <string name="overheat_close_title">Demasiado calor: la luz se apagó</string>
     <string name="overheat_close_text">La luz se apagó sola. Deja que se enfríe antes de volver a encenderla.</string>
-    <string name="overheat_dismiss">Entendido</string>
     <string name="language_title">Idioma</string>
     <string name="language_follow_system">Seguir el sistema</string>
     <string name="language_note">Se aplica de inmediato. No hace falta reiniciar.</string>
@@ -75,4 +71,12 @@
     <string name="about_intro">Presentación</string>
     <string name="about_intro_text">Una linterna gratis y de código abierto. Sin anuncios, sin internet, sin cuenta.</string>
     <string name="about_copied">Enlace copiado</string>
+    <string name="signal_confirm_title">Confirma antes de empezar</string>
+    <string name="signal_confirm_text">SOS y el estroboscopio hacen parpadear el flash rápidamente. Puede causar molestias; las personas con epilepsia fotosensible no deben mirarlo directamente.</string>
+    <string name="signal_confirm_ack">Lo entiendo</string>
+    <string name="signal_confirm_ok">Aceptar</string>
+    <string name="signal_confirm_cancel">Cancelar</string>
+    <string name="overheat_continue">Seguir usando</string>
+    <string name="overheat_cool_down">Apagar y dejar enfriar</string>
+    <string name="overheat_master_desc">Si está activado, el teléfono avisa o apaga la luz automáticamente cuando se calienta demasiado.</string>
 </resources>

@@ -15,9 +15,6 @@
     <string name="status_strobe_on">ストロボ・毎秒 %1$d 回</string>
     <string name="status_strobe_off">ストロボ・停止中</string>
     <string name="strobe_value">毎秒 %1$d 回</string>
-    <string name="strobe_warning_title">ストロボの注意</string>
-    <string name="strobe_warning_text">点滅する光は気分が悪くなることがあります。光過敏性てんかんのある方は直視しないでください。一度だけ表示します。</string>
-    <string name="strobe_warning_dismiss">わかりました</string>
     <string name="status_screen_on_brightness">画面ライト・明るさ %1$d%%</string>
     <string name="status_screen_off">画面ライト・消灯中</string>
     <string name="no_flash">この端末にはフラッシュがありません</string>
@@ -64,7 +61,6 @@
     <string name="overheat_warn_text">バッテリーがとても熱くなっています。少し冷ましてから使ってください。ライトは点いたままです。</string>
     <string name="overheat_close_title">熱いため自動で消灯しました</string>
     <string name="overheat_close_text">ライトは自動で消えました。冷ましてからまた点けてください。</string>
-    <string name="overheat_dismiss">わかりました</string>
     <string name="language_title">言語</string>
     <string name="language_follow_system">システムに従う</string>
     <string name="language_note">すぐに反映されます。再起動は不要です。</string>
@@ -75,4 +71,12 @@
     <string name="about_intro">紹介</string>
     <string name="about_intro_text">無料のオープンソース懐中電灯です。広告なし、通信なし、アカウントなし。</string>
     <string name="about_copied">リンクをコピーしました</string>
+    <string name="signal_confirm_title">開始する前に確認してください</string>
+    <string name="signal_confirm_text">SOSとストロボはフラッシュを速く点滅させます。不快に感じることがあります。光過敏性てんかんのある方は直視しないでください。</string>
+    <string name="signal_confirm_ack">了解しました</string>
+    <string name="signal_confirm_ok">OK</string>
+    <string name="signal_confirm_cancel">キャンセル</string>
+    <string name="overheat_continue">このまま使う</string>
+    <string name="overheat_cool_down">消灯して冷ます</string>
+    <string name="overheat_master_desc">オンにすると、スマホが熱くなりすぎたときに自動で警告または消灯します。</string>
 </resources>

@@ -15,9 +15,6 @@
     <string name="status_strobe_on">频闪·%1$d 次/秒</string>
     <string name="status_strobe_off">频闪·已关闭</string>
     <string name="strobe_value">%1$d 次/秒</string>
-    <string name="strobe_warning_title">频闪提醒</string>
-    <string name="strobe_warning_text">频闪灯光可能引起不适，有光敏性癫痫的人请不要直视。只提醒这一次。</string>
-    <string name="strobe_warning_dismiss">我知道了</string>
     <string name="status_screen_on_brightness">屏幕手电·亮度 %1$d%%</string>
     <string name="status_screen_off">屏幕手电·已关闭</string>
     <string name="no_flash">此设备没有闪光灯</string>
@@ -64,7 +61,6 @@
     <string name="overheat_warn_text">电池已经很烫了，先关灯凉一凉吧。灯还亮着。</string>
     <string name="overheat_close_title">太烫了，已自动关灯</string>
     <string name="overheat_close_text">灯已经自动关了，凉一凉再开。</string>
-    <string name="overheat_dismiss">我知道了</string>
     <string name="language_title">语言选择</string>
     <string name="language_follow_system">跟随系统</string>
     <string name="language_note">切换后马上生效，不用重启。</string>
@@ -75,4 +71,12 @@
     <string name="about_intro">简介</string>
     <string name="about_intro_text">免费开源的手电筒，无广告，无联网，无账号。</string>
     <string name="about_copied">链接已复制</string>
+    <string name="signal_confirm_title">开始前请确认</string>
+    <string name="signal_confirm_text">SOS 和频闪会让闪光灯快速闪烁，可能会引起不适；有光敏性癫痫的人请不要直视。</string>
+    <string name="signal_confirm_ack">我已知晓</string>
+    <string name="signal_confirm_ok">确定</string>
+    <string name="signal_confirm_cancel">取消</string>
+    <string name="overheat_continue">继续使用</string>
+    <string name="overheat_cool_down">关灯凉一凉</string>
+    <string name="overheat_master_desc">开启后，手机太烫时会自动提醒或关灯。</string>
 </resources>

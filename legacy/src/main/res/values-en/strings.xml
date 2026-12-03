@@ -15,9 +15,6 @@
     <string name="status_strobe_on">Strobe · %1$d /s</string>
     <string name="status_strobe_off">Strobe · Off</string>
     <string name="strobe_value">%1$d /s</string>
-    <string name="strobe_warning_title">Strobe warning</string>
-    <string name="strobe_warning_text">Flashing light can be unpleasant. If you have photosensitive epilepsy, please don\'t look at it. This shows only once.</string>
-    <string name="strobe_warning_dismiss">Got it</string>
     <string name="status_screen_on_brightness">Screen light · Brightness %1$d%%</string>
     <string name="status_screen_off">Screen light · Off</string>
     <string name="no_flash">This device has no flash</string>
@@ -64,7 +61,6 @@
     <string name="overheat_warn_text">The battery is very hot. Let the light cool down for a bit. The light is still on.</string>
     <string name="overheat_close_title">Too hot — the light is off</string>
     <string name="overheat_close_text">The light turned itself off. Let it cool down before turning it on again.</string>
-    <string name="overheat_dismiss">Got it</string>
     <string name="language_title">Language</string>
     <string name="language_follow_system">Follow system</string>
     <string name="language_note">Takes effect right away. No restart needed.</string>
@@ -75,4 +71,12 @@
     <string name="about_intro">About this app</string>
     <string name="about_intro_text">A free, open-source flashlight. No ads, no internet, no account.</string>
     <string name="about_copied">Link copied</string>
+    <string name="signal_confirm_title">Please confirm first</string>
+    <string name="signal_confirm_text">SOS and strobe make the flash blink rapidly. It may cause discomfort — people with photosensitive epilepsy should not look directly at it.</string>
+    <string name="signal_confirm_ack">I understand</string>
+    <string name="signal_confirm_ok">OK</string>
+    <string name="signal_confirm_cancel">Cancel</string>
+    <string name="overheat_continue">Keep using it</string>
+    <string name="overheat_cool_down">Turn off and let it cool</string>
+    <string name="overheat_master_desc">When on, the phone warns you or turns the light off automatically when it gets too hot.</string>
 </resources>

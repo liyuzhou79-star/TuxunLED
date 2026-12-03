@@ -15,9 +15,6 @@
     <string name="status_strobe_on">Estroboscópio · %1$d /s</string>
     <string name="status_strobe_off">Estroboscópio · Desligado</string>
     <string name="strobe_value">%1$d /s</string>
-    <string name="strobe_warning_title">Aviso de estroboscópio</string>
-    <string name="strobe_warning_text">A luz piscando pode causar desconforto. Se você tem epilepsia fotossensível, não olhe diretamente. Só aparece uma vez.</string>
-    <string name="strobe_warning_dismiss">Entendi</string>
     <string name="status_screen_on_brightness">Luz de tela · Brilho %1$d%%</string>
     <string name="status_screen_off">Luz de tela · Desligada</string>
     <string name="no_flash">Este aparelho não tem flash</string>
@@ -64,7 +61,6 @@
     <string name="overheat_warn_text">A bateria está muito quente. Desligue a luz e deixe esfriar. A luz ainda está ligada.</string>
     <string name="overheat_close_title">Muito quente — a luz desligou</string>
     <string name="overheat_close_text">A luz desligou sozinha. Deixe esfriar antes de ligar de novo.</string>
-    <string name="overheat_dismiss">Entendi</string>
     <string name="language_title">Idioma</string>
     <string name="language_follow_system">Seguir o sistema</string>
     <string name="language_note">Vale na hora. Não precisa reiniciar.</string>
@@ -75,4 +71,12 @@
     <string name="about_intro">Apresentação</string>
     <string name="about_intro_text">Uma lanterna grátis e de código aberto. Sem anúncios, sem internet, sem conta.</string>
     <string name="about_copied">Link copiado</string>
+    <string name="signal_confirm_title">Confirme antes de começar</string>
+    <string name="signal_confirm_text">SOS e estroboscópio fazem o flash piscar rapidamente. Pode causar desconforto; pessoas com epilepsia fotossensível não devem olhar diretamente.</string>
+    <string name="signal_confirm_ack">Eu entendo</string>
+    <string name="signal_confirm_ok">OK</string>
+    <string name="signal_confirm_cancel">Cancelar</string>
+    <string name="overheat_continue">Continuar usando</string>
+    <string name="overheat_cool_down">Apagar e deixar esfriar</string>
+    <string name="overheat_master_desc">Quando ativado, o telefone avisa ou apaga a luz automaticamente ao superaquecer.</string>
 </resources>

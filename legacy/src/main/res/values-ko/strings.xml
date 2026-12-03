@@ -15,9 +15,6 @@
     <string name="status_strobe_on">스트로보 · 초당 %1$d회</string>
     <string name="status_strobe_off">스트로보 · 꺼짐</string>
     <string name="strobe_value">초당 %1$d회</string>
-    <string name="strobe_warning_title">스트로보 주의</string>
-    <string name="strobe_warning_text">깜빡이는 불빛이 불편할 수 있습니다. 광과민성 간질이 있는 분은 직접 보지 마세요. 한 번만 표시합니다.</string>
-    <string name="strobe_warning_dismiss">알겠어요</string>
     <string name="status_screen_on_brightness">화면 손전등 · 밝기 %1$d%%</string>
     <string name="status_screen_off">화면 손전등 · 꺼짐</string>
     <string name="no_flash">이 기기에는 플래시가 없습니다</string>
@@ -64,7 +61,6 @@
     <string name="overheat_warn_text">배터리가 매우 뜨겁습니다. 불을 끄고 잠시 식히세요. 불은 아직 켜져 있습니다.</string>
     <string name="overheat_close_title">너무 뜨거워서 자동으로 껐어요</string>
     <string name="overheat_close_text">불이 자동으로 꺼졌습니다. 식힌 뒤 다시 켜세요.</string>
-    <string name="overheat_dismiss">알겠어요</string>
     <string name="language_title">언어</string>
     <string name="language_follow_system">시스템 따르기</string>
     <string name="language_note">바로 적용됩니다. 다시 시작할 필요가 없습니다.</string>
@@ -75,4 +71,12 @@
     <string name="about_intro">소개</string>
     <string name="about_intro_text">무료 오픈소스 손전등입니다. 광고 없음, 인터넷 연결 없음, 계정 없음.</string>
     <string name="about_copied">링크를 복사했어요</string>
+    <string name="signal_confirm_title">시작하기 전에 확인해 주세요</string>
+    <string name="signal_confirm_text">SOS와 스트로보는 플래시를 빠르게 깜빡입니다. 불편할 수 있으니, 광과민성 간질이 있는 분은 직접 보지 마세요.</string>
+    <string name="signal_confirm_ack">알겠습니다</string>
+    <string name="signal_confirm_ok">확인</string>
+    <string name="signal_confirm_cancel">취소</string>
+    <string name="overheat_continue">계속 사용</string>
+    <string name="overheat_cool_down">끄고 식히기</string>
+    <string name="overheat_master_desc">켜 두면 스마트폰이 너무 뜨거워질 때 자동으로 알리거나 꺼집니다.</string>
 </resources>
