@@ -10,7 +10,7 @@ import org.junit.Test
  * pure function of the state it is given, never the previous
  * one); the composition side — no code use of
  * animateColorAsState on this path any more — is pinned by
- * code review.
+ * code review. */
 class ScreenColorTest {
     private val dark = Color(0xFF121212)
 
