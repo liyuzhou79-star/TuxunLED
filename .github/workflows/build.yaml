@@ -28,22 +28,26 @@ jobs:
           restore-keys: gradle-${{ runner.os }}-
 
       - name: Run unit tests
-        run: ./gradlew :app:testDebugUnitTest --stacktrace
+        run: ./gradlew :app:testDebugUnitTest :legacy:testDebugUnitTest --stacktrace
 
-      - name: Build release APK (pinned test signing)
-        run: ./gradlew :app:assembleRelease --stacktrace
+      - name: Build release APKs (pinned test signing)
+        run: ./gradlew :app:assembleRelease :legacy:assembleRelease --stacktrace
 
-      - name: Verify pinned signing certificate fingerprint
+      - name: Verify pinned signing certificate fingerprints
         run: |
-          ls -la app/build/outputs/apk/release/
-          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
-          echo "APK: $APK"
+          ls -la app/build/outputs/apk/release/ legacy/build/outputs/apk/release/
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort | tail -1)
-          "$APKSIGNER" verify --print-certs "$APK" | head -8
+          for APK in app/build/outputs/apk/release/*.apk legacy/build/outputs/apk/release/*.apk; do
+            echo "APK: $APK"
+            "$APKSIGNER" verify --print-certs "$APK" | head -8
+          done
           python3 - <<'EOF'
           import struct, hashlib, glob
           expected = "5164d4f3b27bbd2cd963a88c4baebdf8b7f500771a3cf64471daa5348376efa5"
-          for path in sorted(glob.glob("app/build/outputs/apk/release/*.apk")):
+          paths = sorted(glob.glob("app/build/outputs/apk/release/*.apk") +
+                         glob.glob("legacy/build/outputs/apk/release/*.apk"))
+          assert len(paths) == 2, paths
+          for path in paths:
               data = open(path, "rb").read()
               eocd = data.rfind(b"PK\x05\x06")
               cd_off = struct.unpack_from("<I", data, eocd + 16)[0]
@@ -75,9 +79,16 @@ jobs:
           print("pinned test signing certificate OK")
           EOF
 
-      - name: Upload release APK
+      - name: Upload modern release APK
         uses: actions/upload-artifact@v4
         with:
           name: tuxunled-0.1.0-modern-apk
           path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+      - name: Upload legacy release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: tuxunled-0.1.0-legacy-apk
+          path: legacy/build/outputs/apk/release/*.apk
           if-no-files-found: error

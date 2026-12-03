@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="background">#121212</color>
+    <color name="amber">#FFC107</color>
+    <color name="surface_variant">#2A2A2A</color>
+    <color name="text_primary">#EDEDED</color>
+    <color name="text_on_amber">#000000</color>
+</resources>
