@@ -1,14 +1,17 @@
 package com.tuxunled.android
 
 import android.Manifest
+import android.app.Activity
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -41,11 +44,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +71,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.tuxunled.android.ui.theme.TuxunLEDTheme
+import com.tuxunled.shared.screenBrightnessForPercent
 import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
@@ -114,6 +123,77 @@ fun TuxunLEDApp(torch: TorchController) {
     val haptics = remember { Haptics(context) }
     val noFlash = !torch.hasFlash
     val brightnessSupported = torch.supportsBrightness
+    // Mode: flashlight (torch) or screen light. Only two modes
+    // in v0.4.0 — SOS and strobe come in later versions, so no
+    // dead buttons are shown for them. Screen mode needs no
+    // flash and no camera permission, so it also works on
+    // flash-less devices. The on/off state is shared: torchOn
+    // means "the light is on" in whichever mode is active.
+    // rememberSaveable so a rotation keeps the mode (and the
+    // light stays on across it, like the torch does).
+    var isScreenMode by rememberSaveable { mutableStateOf(false) }
+    // True only while the screen itself is the light.
+    val screenLight = isScreenMode && torchOn && brightness > 0
+
+    // Mode switch, declared BEFORE any lambda that calls it
+    // (a local fun referenced from a lambda body must be
+    // declared first — a forward reference fails to compile).
+    fun switchMode(toScreen: Boolean) {
+        if (isScreenMode == toScreen) return
+        if (toScreen) {
+            // Kill the flash; torchOn stays as the light-on state.
+            if (torchOn) {
+                runCatching { torch.setTorch(false) }
+            }
+            isScreenMode = true
+        } else {
+            isScreenMode = false
+            if (torchOn) {
+                if (hasPermission && !noFlash) {
+                    if (!torch.setTorch(true, brightness)) {
+                        torchOn = false
+                        torchError = true
+                    } else {
+                        torchError = false
+                    }
+                } else {
+                    // No flash / no permission: the light goes out
+                    // and the status line says why (see statusKind).
+                    torchOn = false
+                }
+            }
+        }
+    }
+
+    // Screen light, applied on every recomposition: window
+    // brightness follows the slider at once, the screen stays
+    // awake only while the screen light is on, and everything
+    // is restored to the system value the moment the light is
+    // off or the mode changes back (BRIGHTNESS_OVERRIDE_NONE).
+    val activity = context as? Activity
+    SideEffect {
+        val window = activity?.window ?: return@SideEffect
+        val params = window.attributes
+        if (screenLight) {
+            params.screenBrightness =
+                screenBrightnessForPercent(brightness)
+            window.attributes = params
+            window.addFlags(
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+            )
+        } else {
+            if (params.screenBrightness !=
+                WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            ) {
+                params.screenBrightness =
+                    WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                window.attributes = params
+            }
+            window.clearFlags(
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+            )
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -142,10 +222,33 @@ fun TuxunLEDApp(torch: TorchController) {
     }
 
     TuxunLEDTheme {
+        // Screen light: the whole screen fades to white over
+        // 300ms instead of jumping (design card: no hard jumps
+        // on a mode change). Defined here, inside the theme,
+        // so MaterialTheme.colorScheme reads the dark scheme.
+        val screenBg by animateColorAsState(
+            targetValue = if (screenLight) {
+                Color.White
+            } else {
+                MaterialTheme.colorScheme.background
+            },
+            animationSpec = tween(300),
+            label = "screenBg"
+        )
         Scaffold(
+            containerColor = screenBg,
             topBar = {
                 CenterAlignedTopAppBar(
-                    title = { Text(stringResource(R.string.app_name)) }
+                    title = { Text(stringResource(R.string.app_name)) },
+                    colors = TopAppBarDefaults
+                        .centerAlignedTopAppBarColors(
+                            containerColor = screenBg,
+                            titleContentColor = if (screenLight) {
+                                Color.Black
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
+                        )
                 )
             }
         ) { padding ->
@@ -156,6 +259,7 @@ fun TuxunLEDApp(torch: TorchController) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .background(screenBg)
                     .padding(padding)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.Center,
@@ -178,9 +282,11 @@ fun TuxunLEDApp(torch: TorchController) {
                     )
                     // Halo diffusion on turn-on: scale 0.8 -> 1,
                     // alpha 0 -> 1, same spring; it animates out
-                    // in reverse when the torch goes off.
+                    // in reverse when the torch goes off. The halo
+                    // belongs to the flash only — in screen mode
+                    // the white screen itself is the light.
                     val haloProgress by animateFloatAsState(
-                        targetValue = if (torchOn) 1f else 0f,
+                        targetValue = if (torchOn && !isScreenMode) 1f else 0f,
                         animationSpec = spring(
                             stiffness = 400f,
                             dampingRatio = 0.25f
@@ -210,6 +316,19 @@ fun TuxunLEDApp(torch: TorchController) {
                         )
                         FilledIconButton(
                             onClick = {
+                                if (isScreenMode) {
+                                    // Screen light: no flash and no
+                                    // permission needed, so it works
+                                    // on flash-less devices too.
+                                    val next = !torchOn
+                                    if (next && brightness <= 0) {
+                                        brightness = 100
+                                    }
+                                    torchOn = next
+                                    torchError = false
+                                    haptics.click()
+                                    return@FilledIconButton
+                                }
                                 if (!hasPermission || noFlash) return@FilledIconButton
                                 val next = !torchOn
                                 // Pressing power always lights up:
@@ -276,7 +395,12 @@ fun TuxunLEDApp(torch: TorchController) {
                     // of status changes (on/off/error/...), while
                     // the brightness number inside follows the
                     // slider drag instantly — no mid-drag flicker.
+                    // Screen kinds come first: the screen light
+                    // needs no flash and no permission, so those
+                    // states must not override it.
                     val statusKind = when {
+                        isScreenMode && torchOn && brightness > 0 -> "screenOn"
+                        isScreenMode -> "screenOff"
                         noFlash -> "noFlash"
                         !hasPermission -> "needPermission"
                         torchError -> "error"
@@ -293,6 +417,13 @@ fun TuxunLEDApp(torch: TorchController) {
                     ) { kind ->
                         Text(
                             text = when (kind) {
+                                "screenOn" -> stringResource(
+                                    R.string.status_screen_on_brightness,
+                                    brightness
+                                )
+                                "screenOff" -> stringResource(
+                                    R.string.status_screen_off
+                                )
                                 "noFlash" -> stringResource(R.string.no_flash)
                                 "needPermission" -> stringResource(
                                     R.string.need_permission
@@ -304,10 +435,17 @@ fun TuxunLEDApp(torch: TorchController) {
                                 else -> stringResource(R.string.status_off)
                             },
                             style = MaterialTheme.typography.titleMedium,
+                            color = if (screenLight) {
+                                Color.Black
+                            } else {
+                                Color.Unspecified
+                            },
                             textAlign = TextAlign.Center
                         )
                     }
-                    if (!hasPermission && !noFlash) {
+                    // The permission button is a torch-mode thing:
+                    // the screen light needs no permission.
+                    if (!hasPermission && !noFlash && !isScreenMode) {
                         Spacer(Modifier.height(16.dp))
                         TextButton(
                             onClick = {
@@ -317,7 +455,10 @@ fun TuxunLEDApp(torch: TorchController) {
                             Text(stringResource(R.string.allow_permission_button))
                         }
                     }
-                    if (!noFlash) {
+                    // The brightness block also shows in screen mode
+                    // on flash-less devices: the screen light works
+                    // there, and its brightness is the screen's.
+                    if (!noFlash || isScreenMode) {
                         Spacer(Modifier.height(24.dp))
                         // Brightness number, displaySmall, follows
                         // the thumb in real time.
@@ -326,6 +467,11 @@ fun TuxunLEDApp(torch: TorchController) {
                                 R.string.brightness_value, brightness
                             ),
                             style = MaterialTheme.typography.displaySmall,
+                            color = if (screenLight) {
+                                Color.Black
+                            } else {
+                                Color.Unspecified
+                            },
                             textAlign = TextAlign.Center
                         )
                         Spacer(Modifier.height(8.dp))
@@ -349,7 +495,15 @@ fun TuxunLEDApp(torch: TorchController) {
                             onValueChange = { value ->
                                 val percent = value.roundToInt()
                                 brightness = percent
-                                if (torchOn) {
+                                if (isScreenMode) {
+                                    // Screen brightness follows at
+                                    // once (the SideEffect applies
+                                    // it on recomposition); dragging
+                                    // to 0% turns the light off.
+                                    if (torchOn && percent <= 0) {
+                                        torchOn = false
+                                    }
+                                } else if (torchOn) {
                                     if (percent <= 0) {
                                         // Dragged to dark: light out.
                                         torch.setTorch(false)
@@ -365,7 +519,12 @@ fun TuxunLEDApp(torch: TorchController) {
                             },
                             valueRange = 0f..100f,
                             steps = 99,
-                            enabled = hasPermission && brightnessSupported,
+                            enabled = if (isScreenMode) {
+                                // The screen can always be dimmed.
+                                true
+                            } else {
+                                hasPermission && brightnessSupported
+                            },
                             interactionSource = sliderInteraction,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -375,7 +534,10 @@ fun TuxunLEDApp(torch: TorchController) {
                                     scaleY = sliderScale
                                 }
                         )
-                        if (!brightnessSupported) {
+                        // The "cannot dim" note is a torch-mode
+                        // fact only: in screen mode the screen
+                        // brightness always works.
+                        if (!brightnessSupported && !isScreenMode) {
                             Spacer(Modifier.height(8.dp))
                             Text(
                                 text = stringResource(
@@ -387,6 +549,46 @@ fun TuxunLEDApp(torch: TorchController) {
                                 modifier = Modifier.padding(horizontal = 24.dp)
                             )
                         }
+                    }
+                    // Mode row, always visible — even on flash-less
+                    // devices, where the screen is the only light.
+                    // Only two modes in v0.4.0: SOS and strobe come
+                    // in later versions, so no dead buttons for
+                    // them. SegmentedButton highlights the current
+                    // mode; switching fades the status line and the
+                    // background (300ms) instead of jumping.
+                    Spacer(Modifier.height(16.dp))
+                    SingleChoiceSegmentedButtonRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp)
+                    ) {
+                        SegmentedButton(
+                            selected = !isScreenMode,
+                            onClick = { switchMode(false) },
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = 0, count = 2
+                            ),
+                            label = {
+                                Text(
+                                    stringResource(R.string.mode_torch),
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
+                        )
+                        SegmentedButton(
+                            selected = isScreenMode,
+                            onClick = { switchMode(true) },
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = 1, count = 2
+                            ),
+                            label = {
+                                Text(
+                                    stringResource(R.string.mode_screen),
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
+                        )
                     }
                 }
         }

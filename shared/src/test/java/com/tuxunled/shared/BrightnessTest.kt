@@ -55,4 +55,22 @@ class BrightnessTest {
             }
         }
     }
+
+    @Test
+    fun screenBrightnessZeroIsNoOverride() {
+        assertEquals(-1f, screenBrightnessForPercent(0))
+        assertEquals(-1f, screenBrightnessForPercent(-10))
+    }
+
+    @Test
+    fun screenBrightnessIsLinearWithVisibleFloor() {
+        assertEquals(0.02f, screenBrightnessForPercent(1))
+        assertEquals(0.5f, screenBrightnessForPercent(50))
+        assertEquals(1.0f, screenBrightnessForPercent(100))
+    }
+
+    @Test
+    fun screenBrightnessOutOfRangeIsClamped() {
+        assertEquals(1.0f, screenBrightnessForPercent(150))
+    }
 }

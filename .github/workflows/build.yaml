@@ -82,13 +82,13 @@ jobs:
       - name: Upload modern release APK
         uses: actions/upload-artifact@v4
         with:
-          name: tuxunled-0.3.0-modern-apk
+          name: tuxunled-0.4.0-modern-apk
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
       - name: Upload legacy release APK
         uses: actions/upload-artifact@v4
         with:
-          name: tuxunled-0.3.0-legacy-apk
+          name: tuxunled-0.4.0-legacy-apk
           path: legacy/build/outputs/apk/release/*.apk
           if-no-files-found: error

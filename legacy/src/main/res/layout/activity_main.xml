@@ -8,6 +8,7 @@
   is short, so gravity=center still centres everything.
 -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root_scroll"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/background"
@@ -80,6 +81,34 @@
         android:textColor="@color/text_secondary"
         android:textSize="14sp"
         android:visibility="gone" />
+
+    <!-- Mode row: torch | screen. Only two modes in v0.4.0 —
+         SOS and strobe come in later versions, so no dead
+         buttons for them. The selected one is amber (set in
+         code), the other dark. -->
+    <LinearLayout
+        android:id="@+id/mode_row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/mode_torch_button"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:text="@string/mode_torch"
+            android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/mode_screen_button"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:text="@string/mode_screen"
+            android:textSize="16sp" />
+    </LinearLayout>
 
     <Button
         android:id="@+id/allow_button"
