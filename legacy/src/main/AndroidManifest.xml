@@ -9,6 +9,11 @@
          explanation; the app never takes a photo. -->
     <uses-permission android:name="android.permission.CAMERA" />
 
+    <!-- VIBRATE is a normal permission (no runtime prompt): the
+         power button buzzes once when tapped, and the brightness
+         slider buzzes lightly when let go. Always on in v0.2.0. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <uses-feature
         android:name="android.hardware.camera.flash"
         android:required="false" />

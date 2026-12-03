@@ -4,5 +4,6 @@
     <color name="amber">#FFC107</color>
     <color name="surface_variant">#2A2A2A</color>
     <color name="text_primary">#EDEDED</color>
+    <color name="text_secondary">#BDBDBD</color>
     <color name="text_on_amber">#000000</color>
 </resources>

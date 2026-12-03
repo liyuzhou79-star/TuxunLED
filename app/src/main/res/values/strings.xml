@@ -3,6 +3,9 @@
     <string name="app_name">TuxunLED</string>
     <string name="status_off">已关闭</string>
     <string name="status_on">已开启</string>
+    <string name="status_on_brightness">已开启·亮度 %1$d%%</string>
+    <string name="brightness_value">%1$d%%</string>
+    <string name="brightness_unsupported">这台手机的闪光灯不支持调亮度</string>
     <string name="no_flash">此设备没有闪光灯</string>
     <string name="need_permission">需要相机权限才能开灯</string>
     <string name="torch_error">打不开闪光灯，请重试</string>

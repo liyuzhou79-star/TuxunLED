@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -57,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.tuxunled.android.ui.theme.TuxunLEDTheme
+import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
     private lateinit var torch: TorchController
@@ -94,7 +97,13 @@ fun TuxunLEDApp(torch: TorchController) {
     var showRationale by remember { mutableStateOf(false) }
     var torchOn by remember { mutableStateOf(false) }
     var torchError by remember { mutableStateOf(false) }
+    // Brightness 0-100, default full. Dragging it while the torch
+    // is on changes the real light at once; while off it is just
+    // remembered for the next time the torch is switched on.
+    var brightness by remember { mutableStateOf(100) }
+    val haptics = remember { Haptics(context) }
     val noFlash = !torch.hasFlash
+    val brightnessSupported = torch.supportsBrightness
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -125,7 +134,10 @@ fun TuxunLEDApp(torch: TorchController) {
                     .padding(padding),
                 contentAlignment = Alignment.Center
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     // Power button with a glow halo while on, and a
                     // 0.95 press scale (design card: spring,
                     // stiffness 400, dampingRatio 0.25 — the card's
@@ -177,9 +189,19 @@ fun TuxunLEDApp(torch: TorchController) {
                             onClick = {
                                 if (!hasPermission || noFlash) return@FilledIconButton
                                 val next = !torchOn
-                                if (torch.setTorch(next)) {
+                                // Pressing power always lights up:
+                                // a stored 0% (dragged to dark) is
+                                // bumped back to full first.
+                                val level = if (next && brightness <= 0) {
+                                    brightness = 100
+                                    100
+                                } else {
+                                    brightness
+                                }
+                                if (torch.setTorch(next, level)) {
                                     torchOn = next
                                     torchError = false
+                                    haptics.click()
                                 } else {
                                     torchError = true
                                 }
@@ -227,22 +249,37 @@ fun TuxunLEDApp(torch: TorchController) {
                         }
                     }
                     Spacer(Modifier.height(24.dp))
+                    // Status line: the fade runs only when the kind
+                    // of status changes (on/off/error/...), while
+                    // the brightness number inside follows the
+                    // slider drag instantly — no mid-drag flicker.
+                    val statusKind = when {
+                        noFlash -> "noFlash"
+                        !hasPermission -> "needPermission"
+                        torchError -> "error"
+                        torchOn -> "on"
+                        else -> "off"
+                    }
                     AnimatedContent(
-                        targetState = when {
-                            noFlash -> stringResource(R.string.no_flash)
-                            !hasPermission -> stringResource(R.string.need_permission)
-                            torchError -> stringResource(R.string.torch_error)
-                            torchOn -> stringResource(R.string.status_on)
-                            else -> stringResource(R.string.status_off)
-                        },
+                        targetState = statusKind,
                         transitionSpec = {
                             fadeIn(animationSpec = tween(300)) togetherWith
                                 fadeOut(animationSpec = tween(300))
                         },
                         label = "status"
-                    ) { text ->
+                    ) { kind ->
                         Text(
-                            text = text,
+                            text = when (kind) {
+                                "noFlash" -> stringResource(R.string.no_flash)
+                                "needPermission" -> stringResource(
+                                    R.string.need_permission
+                                )
+                                "error" -> stringResource(R.string.torch_error)
+                                "on" -> stringResource(
+                                    R.string.status_on_brightness, brightness
+                                )
+                                else -> stringResource(R.string.status_off)
+                            },
                             style = MaterialTheme.typography.titleMedium,
                             textAlign = TextAlign.Center
                         )
@@ -255,6 +292,77 @@ fun TuxunLEDApp(torch: TorchController) {
                             }
                         ) {
                             Text(stringResource(R.string.allow_permission_button))
+                        }
+                    }
+                    if (!noFlash) {
+                        Spacer(Modifier.height(24.dp))
+                        // Brightness number, displaySmall, follows
+                        // the thumb in real time.
+                        Text(
+                            text = stringResource(
+                                R.string.brightness_value, brightness
+                            ),
+                            style = MaterialTheme.typography.displaySmall,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        // Slider thumb grows to 1.1x while pressed
+                        // (design card), same spring as the button.
+                        val sliderInteraction = remember {
+                            MutableInteractionSource()
+                        }
+                        val sliderPressed by sliderInteraction
+                            .collectIsPressedAsState()
+                        val sliderScale by animateFloatAsState(
+                            targetValue = if (sliderPressed) 1.1f else 1f,
+                            animationSpec = spring(
+                                stiffness = 400f,
+                                dampingRatio = 0.25f
+                            ),
+                            label = "sliderScale"
+                        )
+                        Slider(
+                            value = brightness.toFloat(),
+                            onValueChange = { value ->
+                                val percent = value.roundToInt()
+                                brightness = percent
+                                if (torchOn) {
+                                    if (percent <= 0) {
+                                        // Dragged to dark: light out.
+                                        torch.setTorch(false)
+                                        torchOn = false
+                                    } else {
+                                        torch.applyBrightness(percent)
+                                    }
+                                }
+                            },
+                            onValueChangeFinished = {
+                                // Light buzz when the thumb is let go.
+                                haptics.light()
+                            },
+                            valueRange = 0f..100f,
+                            steps = 99,
+                            enabled = hasPermission && brightnessSupported,
+                            interactionSource = sliderInteraction,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp)
+                                .graphicsLayer {
+                                    scaleX = sliderScale
+                                    scaleY = sliderScale
+                                }
+                        )
+                        if (!brightnessSupported) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = stringResource(
+                                    R.string.brightness_unsupported
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 24.dp)
+                            )
                         }
                     }
                 }

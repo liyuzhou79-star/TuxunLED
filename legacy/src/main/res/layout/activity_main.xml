@@ -42,6 +42,36 @@
         android:textColor="@color/text_primary"
         android:textSize="18sp" />
 
+    <!-- Brightness: big number, then the slider. The parent
+         LinearLayout already pads 24dp, so the slider's edges
+         line up with the status line (8dp spacing system). -->
+    <TextView
+        android:id="@+id/brightness_value_text"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:text="100%"
+        android:textColor="@color/text_primary"
+        android:textSize="36sp" />
+
+    <SeekBar
+        android:id="@+id/brightness_seekbar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:max="100"
+        android:progress="100" />
+
+    <TextView
+        android:id="@+id/brightness_note_text"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="@string/brightness_unsupported"
+        android:textColor="@color/text_secondary"
+        android:textSize="14sp"
+        android:visibility="gone" />
+
     <Button
         android:id="@+id/allow_button"
         android:layout_width="wrap_content"
