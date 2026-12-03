@@ -18,6 +18,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +27,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FlashlightOn
@@ -46,6 +49,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,6 +101,12 @@ fun TuxunLEDApp(torch: TorchController) {
     var showRationale by remember { mutableStateOf(false) }
     var torchOn by remember { mutableStateOf(false) }
     var torchError by remember { mutableStateOf(false) }
+    // Tamper warning: shown once per launch when the install is
+    // not signed with the official key. Only a warning — the
+    // torch keeps working (a rebuild from source signs with its
+    // own key, which is legitimate).
+    var showTamperWarning by rememberSaveable { mutableStateOf(false) }
+    var tamperChecked by rememberSaveable { mutableStateOf(false) }
     // Brightness 0-100, default full. Dragging it while the torch
     // is on changes the real light at once; while off it is just
     // remembered for the next time the torch is switched on.
@@ -120,6 +130,17 @@ fun TuxunLEDApp(torch: TorchController) {
         }
     }
 
+    // Signature check, once per launch (rememberSaveable keeps it
+    // from re-firing after a rotation).
+    LaunchedEffect(Unit) {
+        if (!tamperChecked) {
+            tamperChecked = true
+            if (!isOfficialInstall(context)) {
+                showTamperWarning = true
+            }
+        }
+    }
+
     TuxunLEDTheme {
         Scaffold(
             topBar = {
@@ -128,16 +149,18 @@ fun TuxunLEDApp(torch: TorchController) {
                 )
             }
         ) { padding ->
-            Box(
+            // One screen, centred — but scrollable as a safety net:
+            // on a very small screen, in landscape, or with a huge
+            // system font the content scrolls instead of being
+            // pushed off-screen. On a normal phone it never scrolls.
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding),
-                contentAlignment = Alignment.Center
+                    .padding(padding)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
                     // Power button with a glow halo while on, and a
                     // 0.95 press scale (design card: spring,
                     // stiffness 400, dampingRatio 0.25 — the card's
@@ -366,7 +389,6 @@ fun TuxunLEDApp(torch: TorchController) {
                         }
                     }
                 }
-            }
         }
         if (showRationale) {
             AlertDialog(
@@ -384,6 +406,18 @@ fun TuxunLEDApp(torch: TorchController) {
                 dismissButton = {
                     TextButton(onClick = { showRationale = false }) {
                         Text(stringResource(R.string.not_now))
+                    }
+                }
+            )
+        }
+        if (showTamperWarning) {
+            AlertDialog(
+                onDismissRequest = { showTamperWarning = false },
+                title = { Text(stringResource(R.string.tamper_title)) },
+                text = { Text(stringResource(R.string.tamper_text)) },
+                confirmButton = {
+                    TextButton(onClick = { showTamperWarning = false }) {
+                        Text(stringResource(R.string.tamper_dismiss))
                     }
                 }
             )

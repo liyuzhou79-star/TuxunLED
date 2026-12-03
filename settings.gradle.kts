@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 rootProject.name = "TuxunLED"
 include(":app")
 include(":legacy")
+include(":shared")

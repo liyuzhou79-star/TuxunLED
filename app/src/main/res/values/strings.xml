@@ -16,4 +16,7 @@
     <string name="allow_permission_button">允许相机权限</string>
     <string name="turn_on_desc">打开手电</string>
     <string name="turn_off_desc">关闭手电</string>
+    <string name="tamper_title">安装包提醒</string>
+    <string name="tamper_text">这个安装包不是官方版本，请从官方发布页下载。手电本身还能正常用。</string>
+    <string name="tamper_dismiss">我知道了</string>
 </resources>

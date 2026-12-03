@@ -16,4 +16,7 @@
     <string name="permission_text">只用来开关闪光灯，不会拍照，也不会联网。</string>
     <string name="allow">允许</string>
     <string name="not_now">暂不</string>
+    <string name="tamper_title">安装包提醒</string>
+    <string name="tamper_text">这个安装包不是官方版本，请从官方发布页下载。手电本身还能正常用。</string>
+    <string name="tamper_dismiss">我知道了</string>
 </resources>

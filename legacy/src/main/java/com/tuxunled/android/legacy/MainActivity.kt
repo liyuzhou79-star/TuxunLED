@@ -17,7 +17,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 
 /**
- * v0.2.0 legacy: one big power button, one status line, plus a
+ * v0.3.0 legacy: one big power button, one status line, plus a
  * brightness slider (0-100%) and haptic feedback (always on).
  *
  * Motion follows the same design-card standard as the modern
@@ -89,6 +89,17 @@ class MainActivity : AppCompatActivity() {
             ActivityCompat.requestPermissions(
                 this, arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA
             )
+        }
+
+        // Signature check, fresh launch only (not after a
+        // rotation): a non-official install gets one plain-language
+        // warning and nothing more — the torch keeps working.
+        if (savedInstanceState == null && !isOfficialInstall(this)) {
+            AlertDialog.Builder(this)
+                .setTitle(R.string.tamper_title)
+                .setMessage(R.string.tamper_text)
+                .setPositiveButton(R.string.tamper_dismiss, null)
+                .show()
         }
 
         // Brightness slider: the number follows the thumb at once,

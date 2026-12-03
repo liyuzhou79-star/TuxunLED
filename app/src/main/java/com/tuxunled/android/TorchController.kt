@@ -5,23 +5,7 @@ import android.hardware.camera2.CameraAccessException
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.os.Build
-
-/**
- * Maps a 0-100 brightness percent to a hardware torch strength
- * level for a camera whose maximum strength is [maxStrength].
- *
- * Pure function, pinned by unit tests in BrightnessTest:
- * 0% -> 0 (off), 1% -> 1, 100% -> maxStrength, linear in between
- * (rounded, never out of range). With maxStrength <= 1 the device
- * has no strength control at all: anything above 0 is just level 1.
- */
-fun brightnessPercentToLevel(percent: Int, maxStrength: Int): Int {
-    if (maxStrength <= 1) return if (percent <= 0) 0 else 1
-    val p = percent.coerceIn(0, 100)
-    if (p == 0) return 0
-    val level = 1 + ((p - 1) * (maxStrength - 1) + 49) / 99
-    return level.coerceIn(1, maxStrength)
-}
+import com.tuxunled.shared.brightnessPercentToLevel
 
 /**
  * Torch control with real brightness (Android 13+ strength API).
@@ -32,19 +16,32 @@ fun brightnessPercentToLevel(percent: Int, maxStrength: Int): Int {
  * change the real light level. Otherwise the flash is on/off only
  * and [supportsBrightness] is false — the UI then disables the
  * slider and says so in plain words instead of pretending.
+ *
+ * v0.3.0: the camera lookup is lazy (v0.2.0 did it in the
+ * constructor, i.e. during Activity.onCreate, before the first
+ * frame). Building the controller is now cheap; the CameraManager
+ * enumeration runs once, on first use, and is then cached.
+ * Brightness drags are throttled too: when the dragged percent
+ * maps to the same hardware level as the one already applied,
+ * no second binder call is made — on slow phones a drag used to
+ * fire one hardware call per percent step.
  */
 class TorchController(context: Context) {
-    private val cameraManager =
-        context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-    private val cameraId: String? = findFlashCameraId()
+    private val appContext = context.applicationContext
+
+    private val cameraManager: CameraManager by lazy {
+        appContext.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+    }
+
+    private val cameraId: String? by lazy { findFlashCameraId() }
 
     /** False on devices with no flash unit at all. */
     val hasFlash: Boolean get() = cameraId != null
 
     /** Maximum torch strength level (1 = on/off only). */
-    val maxTorchStrength: Int = run {
-        val id = cameraId ?: return@run 1
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@run 1
+    val maxTorchStrength: Int by lazy {
+        val id = cameraId ?: return@lazy 1
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return@lazy 1
         try {
             cameraManager.getCameraCharacteristics(id)
                 .get(CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL)
@@ -62,6 +59,11 @@ class TorchController(context: Context) {
     var isOn: Boolean = false
         private set
 
+    /** Hardware level last applied by [applyBrightness]/[setTorch]
+     * (-1 = none / off). Drags that map to this level skip the
+     * hardware call entirely. */
+    private var lastAppliedLevel: Int = -1
+
     private fun findFlashCameraId(): String? {
         return try {
             cameraManager.cameraIdList.firstOrNull { id ->
@@ -77,6 +79,7 @@ class TorchController(context: Context) {
      * Returns false when the hardware call failed. */
     fun setTorch(on: Boolean, brightnessPercent: Int = 100): Boolean {
         val id = cameraId ?: return false
+        if (!on) lastAppliedLevel = -1
         return try {
             if (!on) {
                 cameraManager.setTorchMode(id, false)
@@ -94,6 +97,7 @@ class TorchController(context: Context) {
                 } else {
                     cameraManager.setTorchMode(id, true)
                 }
+                lastAppliedLevel = level
                 isOn = true
                 true
             }
@@ -110,7 +114,8 @@ class TorchController(context: Context) {
      * Change brightness while the torch is already on. Returns
      * false (and changes nothing) when the torch is off or the
      * device cannot really change brightness. A percent of 0
-     * switches the torch off.
+     * switches the torch off. When the percent maps to the level
+     * already applied, the hardware is not called again.
      */
     fun applyBrightness(brightnessPercent: Int): Boolean {
         val id = cameraId ?: return false
@@ -122,7 +127,9 @@ class TorchController(context: Context) {
             val level = brightnessPercentToLevel(
                 brightnessPercent, maxTorchStrength
             )
+            if (level == lastAppliedLevel) return true
             cameraManager.turnOnTorchWithStrengthLevel(id, level)
+            lastAppliedLevel = level
             true
         } catch (e: CameraAccessException) {
             false

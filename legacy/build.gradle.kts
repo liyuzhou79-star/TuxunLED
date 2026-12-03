@@ -11,8 +11,8 @@ android {
         applicationId = "com.tuxunled.android.legacy"
         minSdk = 21
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
 
     // Same pinned test signing as the modern module: the keystore
@@ -59,6 +59,9 @@ android {
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
+    // v0.3.0: shared pure-Kotlin logic (brightness mapping,
+    // signature comparison) lives in :shared now.
+    implementation(project(":shared"))
 
     testImplementation("junit:junit:4.13.2")
 }

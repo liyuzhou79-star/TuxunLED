@@ -1,10 +1,10 @@
-package com.tuxunled.android
+package com.tuxunled.shared
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Pins the 0-100% -> hardware strength mapping (TorchController). */
+/** Pins the 0-100% -> hardware strength mapping (shared). */
 class BrightnessTest {
 
     @Test

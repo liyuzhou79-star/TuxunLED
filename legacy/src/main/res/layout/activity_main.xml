@@ -1,15 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  One screen, no scrolling: button centered, status line 24dp
-  below it (8dp spacing system, 24dp = 3 x 8dp).
+  One screen, no scrolling on a normal phone — but wrapped in a
+  ScrollView with fillViewport as a safety net: on a very small
+  screen, in landscape, or with a huge system font the content
+  scrolls instead of being pushed off-screen. With fillViewport
+  the inner layout stretches to the full height when the content
+  is short, so gravity=center still centres everything.
 -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/background"
-    android:gravity="center"
-    android:orientation="vertical"
-    android:padding="24dp">
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="24dp">
 
     <FrameLayout
         android:layout_width="wrap_content"
@@ -79,4 +88,5 @@
         android:layout_marginTop="16dp"
         android:text="@string/allow_permission_button"
         android:visibility="gone" />
-</LinearLayout>
+    </LinearLayout>
+</ScrollView>

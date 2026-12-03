@@ -12,8 +12,8 @@ android {
         applicationId = "com.tuxunled.android"
         minSdk = 29
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
     }
 
     // Pinned signing for every build: the keystore committed at
@@ -74,6 +74,16 @@ dependencies {
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+    // v0.3.0: the extended icon set was checked against
+    // material-icons-core first, and FlashlightOn /
+    // PowerSettingsNew could not be confirmed to be in core —
+    // the official docs say core holds only the most commonly
+    // used icons and extended holds the full set. The swap was
+    // therefore NOT made: release R8 (minify + shrinkResources,
+    // already on) already strips every unused icon from the
+    // release APK, so swapping would save no release size and
+    // would only risk a red build. Kept deliberately.
+    implementation(project(":shared"))
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
