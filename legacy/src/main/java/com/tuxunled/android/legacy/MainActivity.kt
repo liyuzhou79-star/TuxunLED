@@ -2,12 +2,17 @@ package com.tuxunled.android.legacy
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.drawable.TransitionDrawable
+import android.os.BatteryManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.Menu
+import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -17,13 +22,15 @@ import android.widget.Button
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.Toolbar
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
+import com.tuxunled.shared.OVERHEAT_DEFAULT_THRESHOLD_C
 import com.tuxunled.shared.STROBE_DEFAULT_PERCENT
 import com.tuxunled.shared.TimerPreset
 import com.tuxunled.shared.formatTimerRemaining
+import com.tuxunled.shared.isOverheated
 import com.tuxunled.shared.screenBrightnessForPercent
 import com.tuxunled.shared.sosCycle
 import com.tuxunled.shared.strobeHalfPeriodMs
@@ -50,7 +57,7 @@ import com.tuxunled.shared.strobeHertzDisplay
  * fades out/in over 300ms total. The brightness number follows
  * the thumb at once; the slider grows slightly while it is held.
  */
-class MainActivity : AppCompatActivity() {
+class MainActivity : BaseActivity() {
     private lateinit var torch: TorchController
     private lateinit var haptics: Haptics
     private lateinit var rootScroll: View
@@ -83,6 +90,22 @@ class MainActivity : AppCompatActivity() {
     private var timerPreset = TimerPreset.NONE
     private var timerRemainingMs = 0L
     private val timerHandler = Handler(Looper.getMainLooper())
+    // Overheat stop (v0.8.0): while the light is on, the battery
+    // temperature is checked every 15 seconds. The legacy track
+    // has no thermal-status API (it starts at API 29), so the
+    // battery is the only signal here. On trigger, either turn
+    // the light off at once (the default) or warn and keep it on.
+    private val overheatHandler = Handler(Looper.getMainLooper())
+    private var overheatWarned = false
+    private val overheatRunnable = object : Runnable {
+        override fun run() {
+            if (!torchOn) return
+            fireOverheatIfNeeded()
+            if (torchOn) {
+                overheatHandler.postDelayed(this, 15_000L)
+            }
+        }
+    }
     private lateinit var faceTransition: TransitionDrawable
     private var torchOn = false
     private var brightness = 100
@@ -316,6 +339,106 @@ class MainActivity : AppCompatActivity() {
         updateTimerUi()
     }
 
+    /** Battery temperature in °C, or null when unreadable.
+     * Read from the sticky ACTION_BATTERY_CHANGED broadcast:
+     * no receiver to register, no lifecycle to manage. */
+    private fun batteryTempC(): Float? {
+        val intent = registerReceiver(
+            null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+        ) ?: return null
+        val tenths = intent.getIntExtra(
+            BatteryManager.EXTRA_TEMPERATURE, -1
+        )
+        if (tenths < 0) return null
+        return tenths / 10f
+    }
+
+    /** The user's battery-temperature trigger, °C. */
+    private fun overheatThreshold(): Int {
+        return getSharedPreferences("tuxunled_prefs", MODE_PRIVATE)
+            .getInt(
+                "overheat_threshold_c", OVERHEAT_DEFAULT_THRESHOLD_C
+            )
+    }
+
+    /** True when the user chose "turn the light off" (the
+     * default); false means "just remind me". */
+    private fun overheatActionClose(): Boolean {
+        return getSharedPreferences("tuxunled_prefs", MODE_PRIVATE)
+            .getString("overheat_action", "close") != "remind"
+    }
+
+    /** Check once; if overheated, act and return true. Only
+     * one warning per round: the flag resets when the light
+     * goes off, so the next switch-on is watched again. */
+    private fun fireOverheatIfNeeded(): Boolean {
+        if (!torchOn || overheatWarned) return false
+        if (!isOverheated(batteryTempC(), overheatThreshold(), false)) {
+            return false
+        }
+        overheatWarned = true
+        if (overheatActionClose()) {
+            turnOffForOverheat()
+            showOverheatDialog(true)
+        } else {
+            haptics.click()
+            showOverheatDialog(false)
+        }
+        return true
+    }
+
+    /** Turn the light off because it is too hot: stop the
+     * SOS / strobe loops first, so no step can re-light it,
+     * then kill the flash and cancel the timer. */
+    private fun turnOffForOverheat() {
+        if (mode == Mode.SOS) stopSos()
+        if (mode == Mode.STROBE) stopStrobe()
+        runCatching { torch.setTorch(false) }
+        torchOn = false
+        applyTorchUi(false)
+        applyScreenUi()
+        cancelTimer()
+    }
+
+    /** The overheat note: "close" means the light was already
+     * turned off for cooling down; "remind" means the light
+     * is still on and the user decides. */
+    private fun showOverheatDialog(wasClosed: Boolean) {
+        if (isFinishing) return
+        AlertDialog.Builder(this)
+            .setTitle(
+                if (wasClosed) R.string.overheat_close_title
+                else R.string.overheat_warn_title
+            )
+            .setMessage(
+                if (wasClosed) R.string.overheat_close_text
+                else R.string.overheat_warn_text
+            )
+            .setPositiveButton(R.string.overheat_dismiss, null)
+            .show()
+    }
+
+    /** (Re)start the watch: check at once, then every 15s
+     * while the light is on. Called from applyTorchUi, the
+     * one funnel every torch state change goes through. */
+    private fun kickOverheatWatch() {
+        overheatHandler.removeCallbacks(overheatRunnable)
+        if (!torchOn) {
+            overheatWarned = false
+            return
+        }
+        overheatWarned = false
+        if (!fireOverheatIfNeeded()) {
+            overheatHandler.postDelayed(overheatRunnable, 15_000L)
+        }
+    }
+
+    /** Stop the watch: the light is off. */
+    private fun stopOverheatWatch() {
+        overheatHandler.removeCallbacks(overheatRunnable)
+        overheatWarned = false
+    }
+
     /** Pick a timer preset: tapping a preset arms it (the
      * countdown starts at once if the light is already on, or
      * waits for the next switch-on). Tapping the preset that
@@ -386,6 +509,11 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        // Home top bar (v0.8.0): the title plus the gear menu
+        // that opens Settings.
+        val toolbar = findViewById<Toolbar>(R.id.toolbar)
+        setSupportActionBar(toolbar)
+        supportActionBar?.title = getString(R.string.app_name)
         torch = TorchController(this)
         haptics = Haptics(this)
         rootScroll = findViewById(R.id.root_scroll)
@@ -596,6 +724,39 @@ class MainActivity : AppCompatActivity() {
                 showRationale()
             }
         }
+
+        // Language switch / rotation recreates the activity
+        // while the hardware torch may still be on (onDestroy
+        // does not kill it on a config change): resync the
+        // on-state from the controller, or the UI would say
+        // "off" while the flash is lit. Screen / SOS / strobe
+        // state is plain fields and resets to torch mode — the
+        // light itself stays on, steady.
+        if (torch.isOn) {
+            torchOn = true
+            applyTorchUi(true)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // The user may have picked a language in Settings: if
+        // this activity's resources are not in the in-effect
+        // language any more, recreate so every string switches.
+        if (LocaleHelper.localeMismatch(this)) recreate()
+    }
+
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        menuInflater.inflate(R.menu.main_menu, menu)
+        return true
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        if (item.itemId == R.id.action_settings) {
+            startActivity(Intent(this, SettingsActivity::class.java))
+            return true
+        }
+        return super.onOptionsItemSelected(item)
     }
 
     private fun hasCameraPermission() =
@@ -728,6 +889,8 @@ class MainActivity : AppCompatActivity() {
         // time left while it is on, or "turns off N minutes
         // after the light goes on" while it is off.
         if (on) kickTimer() else timerHandler.removeCallbacks(timerRunnable)
+        // The overheat watch runs with the light too (v0.8.0).
+        if (on) kickOverheatWatch() else stopOverheatWatch()
         updateTimerRemainingText()
         // Button face crossfade, 300ms.
         if (on) faceTransition.startTransition(300)
@@ -1047,6 +1210,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        // The overheat watch must never fire after the activity
+        // is gone (a config change restarts it in the new one,
+        // through the torch resync in onCreate).
+        overheatHandler.removeCallbacks(overheatRunnable)
         if (!isChangingConfigurations) {
             // Stop the SOS and strobe loops first (they also
             // kill the flash), so no posted step can re-light

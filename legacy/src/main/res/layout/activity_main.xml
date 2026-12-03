@@ -7,12 +7,30 @@
   the inner layout stretches to the full height when the content
   is short, so gravity=center still centres everything.
 -->
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/root_scroll"
+<!-- Home top bar (v0.8.0): the title plus the gear that opens
+     Settings. The ScrollView below keeps its fillViewport
+     safety net (small screens / landscape / huge fonts). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/background"
-    android:fillViewport="true">
+    android:orientation="vertical">
+
+    <androidx.appcompat.widget.Toolbar
+        android:id="@+id/toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="?attr/actionBarSize"
+        android:background="@color/background"
+        app:titleTextColor="@color/text_primary" />
+
+    <ScrollView
+        android:id="@+id/root_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="@color/background"
+        android:fillViewport="true">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -207,3 +225,4 @@
         android:visibility="gone" />
     </LinearLayout>
 </ScrollView>
+</LinearLayout>

@@ -35,5 +35,28 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Settings pages (v0.8.0): internal only, each with a
+             back arrow to MainActivity. -->
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="false"
+            android:parentActivityName=".MainActivity"
+            android:theme="@style/Theme.TuxunLED.Legacy" />
+        <activity
+            android:name=".OverheatActivity"
+            android:exported="false"
+            android:parentActivityName=".SettingsActivity"
+            android:theme="@style/Theme.TuxunLED.Legacy" />
+        <activity
+            android:name=".LanguageActivity"
+            android:exported="false"
+            android:parentActivityName=".SettingsActivity"
+            android:theme="@style/Theme.TuxunLED.Legacy" />
+        <activity
+            android:name=".AboutActivity"
+            android:exported="false"
+            android:parentActivityName=".SettingsActivity"
+            android:theme="@style/Theme.TuxunLED.Legacy" />
     </application>
 </manifest>
