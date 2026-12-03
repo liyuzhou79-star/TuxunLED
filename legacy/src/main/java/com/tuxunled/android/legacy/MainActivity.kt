@@ -488,7 +488,7 @@ class MainActivity : BaseActivity() {
     /** The overheat note: "close" means the light was already
      * turned off for cooling down; "remind" means the light
      * is still on and the user decides. Two buttons (v0.9.0):
-     * "keep using it" (primary colour) closes the dialog and
+     * "keep using it" (true blue #1E88E5) closes the dialog and
      * buys a 10-minute suppression — and in close mode lights
      * the lamp again; "turn off and let it cool" (error
      * colour) leaves the light off. Dismissing by back press
@@ -524,8 +524,12 @@ class MainActivity : BaseActivity() {
             .create()
         dialog.setOnShowListener {
             // The negative button takes the error colour (M3
-            // error, dark theme); the positive one keeps the
-            // theme accent, which is the primary colour here.
+            // error, dark theme); the positive one is true blue
+            // (#1E88E5) — one red, one blue, as the user asked —
+            // not the amber theme primary.
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(
+                ContextCompat.getColor(this, R.color.continue_blue)
+            )
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(
                 ContextCompat.getColor(this, R.color.error_red)
             )

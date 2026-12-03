@@ -1435,7 +1435,10 @@ fun TuxunLEDApp(torch: TorchController) {
                     ) {
                         Text(
                             stringResource(R.string.overheat_continue),
-                            color = MaterialTheme.colorScheme.primary
+                            // True blue (#1E88E5, M3 Blue 600), not the
+                            // theme primary (amber #FFC107): the user
+                            // asked for one red button and one blue one.
+                            color = Color(0xFF1E88E5)
                         )
                     }
                 },

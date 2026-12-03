@@ -9,4 +9,8 @@
     <!-- M3 dark-theme error colour (v0.9.0): the "turn off and
          let it cool" button on the overheat dialog. -->
     <color name="error_red">#F2B8B5</color>
+    <!-- True blue (M3 Blue 600, v0.9.0): the "keep using it"
+         button on the overheat dialog — one red, one blue,
+         as the user asked; not the amber theme primary. -->
+    <color name="continue_blue">#1E88E5</color>
 </resources>
