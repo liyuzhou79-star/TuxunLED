@@ -41,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -154,18 +156,23 @@ private fun RadioRow(
     title: String,
     subtitle: String?,
     selected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    enabled: Boolean = true
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        RadioButton(selected = selected, onClick = null)
+        RadioButton(selected = selected, onClick = null, enabled = enabled)
         Spacer(Modifier.width(8.dp))
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .alpha(if (enabled) 1f else 0.5f)
+        ) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (subtitle != null) {
                 Text(
@@ -286,7 +293,11 @@ fun SettingsScreen(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun OverheatScreen(onBack: () -> Unit) {
+fun OverheatScreen(
+    onBack: () -> Unit,
+    enabled: Boolean,
+    onEnabledChange: (Boolean) -> Unit
+) {
     val context = LocalContext.current
     val prefs = remember { LocaleHelper.prefs(context) }
     var threshold by remember {
@@ -318,17 +329,49 @@ fun OverheatScreen(onBack: () -> Unit) {
                 .verticalScroll(rememberScrollState())
         ) {
             Spacer(Modifier.height(8.dp))
+            // Master switch (v0.9.0): off means no overheat
+            // monitoring at all — the options below go grey
+            // and cannot be tapped until it is back on.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.overheat_title),
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                    Text(
+                        stringResource(R.string.overheat_master_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = enabled,
+                    onCheckedChange = { checked ->
+                        prefs.edit()
+                            .putBoolean("overheat_enabled", checked).apply()
+                        onEnabledChange(checked)
+                        haptics.light()
+                    }
+                )
+            }
+            Spacer(Modifier.height(24.dp))
             Text(
                 stringResource(R.string.overheat_threshold_label),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.alpha(if (enabled) 1f else 0.5f)
             )
             Spacer(Modifier.height(8.dp))
             Text(
                 stringResource(R.string.overheat_threshold_value, threshold),
                 style = MaterialTheme.typography.displaySmall,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .alpha(if (enabled) 1f else 0.5f)
             )
             Spacer(Modifier.height(8.dp))
             // Slider thumb grows to 1.1x while pressed, same
@@ -346,6 +389,7 @@ fun OverheatScreen(onBack: () -> Unit) {
             Slider(
                 value = threshold.toFloat(),
                 onValueChange = { threshold = it.roundToInt() },
+                enabled = enabled,
                 onValueChangeFinished = {
                     prefs.edit()
                         .putInt("overheat_threshold_c", threshold).apply()
@@ -367,13 +411,15 @@ fun OverheatScreen(onBack: () -> Unit) {
             Text(
                 stringResource(R.string.overheat_severe_note),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.alpha(if (enabled) 1f else 0.5f)
             )
             Spacer(Modifier.height(24.dp))
             Text(
                 stringResource(R.string.overheat_action_label),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.alpha(if (enabled) 1f else 0.5f)
             )
             Spacer(Modifier.height(8.dp))
             RadioRow(
@@ -382,6 +428,7 @@ fun OverheatScreen(onBack: () -> Unit) {
                     R.string.overheat_action_remind_desc
                 ),
                 selected = action == "remind",
+                enabled = enabled,
                 onClick = {
                     action = "remind"
                     prefs.edit().putString("overheat_action", "remind")
@@ -395,6 +442,7 @@ fun OverheatScreen(onBack: () -> Unit) {
                     R.string.overheat_action_close_desc
                 ),
                 selected = action == "close",
+                enabled = enabled,
                 onClick = {
                     action = "close"
                     prefs.edit().putString("overheat_action", "close")

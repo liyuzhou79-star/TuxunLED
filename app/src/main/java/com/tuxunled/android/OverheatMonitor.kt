@@ -41,6 +41,34 @@ class OverheatMonitor(context: Context) {
     val actionClose: Boolean
         get() = prefs.getString("overheat_action", "close") != "remind"
 
+    /** The master switch (v0.9.0): off means no overheat
+     * monitoring at all. Stored in prefs, default on. */
+    val enabled: Boolean
+        get() = prefs.getBoolean("overheat_enabled", true)
+
+    /** True while a "keep using it" suppression is running:
+     * 10 minutes from the tap, or until the phone cools down
+     * (clearSuppression). Stored in prefs so it survives a
+     * rotation or a relaunch inside the window. */
+    fun isSuppressed(): Boolean {
+        val until = prefs.getLong("overheat_suppressed_until_ms", 0L)
+        return until > System.currentTimeMillis()
+    }
+
+    /** Start the 10-minute suppression (v0.9.0). */
+    fun suppressFor10Min() {
+        prefs.edit().putLong(
+            "overheat_suppressed_until_ms",
+            System.currentTimeMillis() + 10 * 60 * 1000L
+        ).apply()
+    }
+
+    /** Lift the suppression early: the phone has cooled below
+     * the trigger, so the next real overheat must warn again. */
+    fun clearSuppression() {
+        prefs.edit().remove("overheat_suppressed_until_ms").apply()
+    }
+
     /** Battery temperature in °C, or null when unreadable. */
     fun batteryTempC(): Float? {
         val intent = appContext.registerReceiver(

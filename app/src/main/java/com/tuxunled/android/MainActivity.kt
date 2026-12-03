@@ -29,6 +29,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,6 +45,7 @@ import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -158,6 +160,12 @@ fun TuxunLEDApp(torch: TorchController) {
     // Overheat watch (v0.8.0): battery temperature + system
     // thermal status, checked while the light is on.
     val overheatMonitor = remember { OverheatMonitor(context) }
+    // Overheat master switch (v0.9.0): hoisted here so the
+    // watch effect below can stop when it is off, and the
+    // Overheat page writes through this state (and prefs).
+    var overheatEnabled by remember {
+        mutableStateOf(overheatMonitor.enabled)
+    }
     val noFlash = !torch.hasFlash
     val brightnessSupported = torch.supportsBrightness
     // Mode: torch, screen light, SOS, or strobe. Four modes
@@ -191,13 +199,13 @@ fun TuxunLEDApp(torch: TorchController) {
     // cycle, so the button face and halo pulse with the real
     // flash. Only matters while torchOn is true in strobe mode.
     var strobeBlink by remember { mutableStateOf(false) }
-    // Strobe safety warning, once per device (v0.6.0):
-    // flashing light can be unpleasant, and people with
-    // photosensitive epilepsy should not look at it.
-    val prefs = remember {
-        context.getSharedPreferences("tuxunled_prefs", Context.MODE_PRIVATE)
-    }
-    var showStrobeWarning by remember { mutableStateOf(false) }
+    // SOS / strobe confirmation (v0.9.0): tapping SOS or
+    // strobe asks first, every time — a dialog with a
+    // "I understand" checkbox that gates the OK button.
+    // It replaces the v0.6.0 once-per-device strobe warning
+    // (that warning is gone: one dialog only, never two).
+    var confirmMode by remember { mutableStateOf<LightMode?>(null) }
+    var confirmChecked by remember { mutableStateOf(false) }
     // Auto-off timer (v0.7.0): the light turns itself off after
     // 5/10/30/60 minutes, or never (NONE, the default). The
     // countdown only ticks while the light is on — the preset
@@ -231,6 +239,11 @@ fun TuxunLEDApp(torch: TorchController) {
         torchOn && sosBlink
     } else if (isStrobeMode) {
         torchOn && strobeBlink
+    } else if (isScreenMode) {
+        // The screen is the light: the button follows the
+        // screen being actually lit, not the raw on-state
+        // (v0.9.0 — a 0% slider must show dark).
+        screenLight
     } else {
         torchOn
     }
@@ -254,6 +267,37 @@ fun TuxunLEDApp(torch: TorchController) {
         torchError = false
     }
 
+    // Re-light after the user taps "keep using it" on the
+    // overheat dialog (v0.9.0): the light was turned off for
+    // cooling down (close mode), and the tap means "I want
+    // the light back". Torch mode needs a hardware call;
+    // screen / SOS / strobe resume from torchOn = true (the
+    // SideEffect / loops pick it up). A stored 0% is bumped
+    // to full first, like the power button does.
+    fun relightAfterOverheat() {
+        if (mode == LightMode.TORCH) {
+            if (!hasPermission || noFlash) return
+            val level = if (brightness <= 0) {
+                brightness = 100
+                100
+            } else {
+                brightness
+            }
+            if (torch.setTorch(true, level)) {
+                torchOn = true
+                torchError = false
+            } else {
+                torchError = true
+            }
+            return
+        }
+        if (brightness <= 0) {
+            brightness = 100
+        }
+        torchOn = true
+        torchError = false
+    }
+
     // Pick a timer preset: tapping a preset arms it (the
     // countdown starts at once if the light is already on, or
     // waits for the next switch-on). Tapping the preset that
@@ -267,27 +311,47 @@ fun TuxunLEDApp(torch: TorchController) {
     // Mode switch, declared BEFORE any lambda that calls it
     // (a local fun referenced from a lambda body must be
     // declared first — a forward reference fails to compile).
+    //
+    // Iron rule (v0.9.0): the display state must equal the
+    // real light state. The switch first captures how the
+    // light was (wasOn), kills the flash and clears the
+    // shared on-state when leaving SOS / strobe, and then
+    // each target branch rebuilds torchOn from wasOn — so
+    // the button and the status line can never claim a light
+    // that is actually dark.
     fun switchMode(to: LightMode) {
         if (mode == to) return
+        val wasOn = torchOn
         // SOS and strobe stop the moment we leave them: kill
-        // the flash first. Each loop's per-step guard sees the
-        // mode change and returns without touching the torch,
-        // so whatever switchMode does here is final.
+        // the flash first and clear the on-state. Each loop's
+        // per-step guard sees the mode change and returns
+        // without touching the torch, so whatever the target
+        // branch does below is final.
         if (isSosMode || isStrobeMode) {
             runCatching { torch.setTorch(false) }
+            torchOn = false
         }
         when (to) {
             LightMode.SCREEN -> {
-                // Kill the flash; torchOn stays as the light-on
-                // state.
-                if (torchOn) {
+                // Kill the flash; the screen is the light now,
+                // so it is on only when it was on and the
+                // slider is above dark. A 0% slider means dark,
+                // and the button must show dark too.
+                if (wasOn) {
                     runCatching { torch.setTorch(false) }
                 }
+                torchOn = wasOn && brightness > 0
                 modeIndex = LightMode.SCREEN.ordinal
             }
             LightMode.SOS -> {
                 // SOS is on by itself: entering it starts the
                 // signal whatever the power switch said before.
+                // A stored 0% would leave the flash dark while
+                // the button shows on, so bump it to full
+                // first, like strobe already does.
+                if (brightness <= 0) {
+                    brightness = 100
+                }
                 torchOn = true
                 torchError = false
                 modeIndex = LightMode.SOS.ordinal
@@ -304,26 +368,23 @@ fun TuxunLEDApp(torch: TorchController) {
                 torchOn = true
                 torchError = false
                 modeIndex = LightMode.STROBE.ordinal
-                // Safety warning, once per device: flashing
-                // light can be unpleasant, and people with
-                // photosensitive epilepsy should not look at
-                // it. The strobe starts anyway — the warning
-                // is a reminder, not a gate.
-                if (!prefs.getBoolean("strobe_warning_shown", false)) {
-                    prefs.edit()
-                        .putBoolean("strobe_warning_shown", true).apply()
-                    showStrobeWarning = true
-                }
             }
             LightMode.TORCH -> {
                 modeIndex = LightMode.TORCH.ordinal
-                if (torchOn) {
+                if (wasOn) {
+                    // Pressing power always lights up: a
+                    // stored 0% is bumped back to full first,
+                    // like the power button does.
+                    if (brightness <= 0) {
+                        brightness = 100
+                    }
                     if (hasPermission && !noFlash) {
                         if (!torch.setTorch(true, brightness)) {
                             torchOn = false
                             torchError = true
                             cancelTimer()
                         } else {
+                            torchOn = true
                             torchError = false
                         }
                     } else {
@@ -333,8 +394,25 @@ fun TuxunLEDApp(torch: TorchController) {
                         torchOn = false
                         cancelTimer()
                     }
+                } else {
+                    torchOn = false
                 }
             }
+        }
+    }
+
+    // Mode tap with the SOS / strobe gate (v0.9.0): tapping
+    // SOS or strobe asks first, every time. The dialog (see
+    // the confirm block at the bottom) only calls switchMode
+    // after the checkbox is ticked and OK is pressed; Cancel
+    // leaves the mode and the light exactly as they were.
+    fun requestMode(to: LightMode) {
+        if (mode == to) return
+        if (to == LightMode.SOS || to == LightMode.STROBE) {
+            confirmChecked = false
+            confirmMode = to
+        } else {
+            switchMode(to)
         }
     }
 
@@ -481,21 +559,32 @@ fun TuxunLEDApp(torch: TorchController) {
         }
     }
 
-    // Overheat stop (v0.8.0): while the light is on, check the
-    // battery temperature and the system thermal status every 15
+    // Overheat stop (v0.8.0, two buttons + master switch in
+    // v0.9.0): while the light is on, check the battery
+    // temperature and the system thermal status every 15
     // seconds. On trigger, either turn the light off at once
     // (the default) or warn and keep the light on — the user's
     // choice in Settings. Only one warning per round: the flag
     // resets when the light goes off, so the next switch-on is
     // watched again. A check runs at once on switch-on too, so
-    // a still-hot phone does not get a free 15 seconds.
-    LaunchedEffect(torchOn) {
-        if (!torchOn) {
+    // a still-hot phone does not get a free 15 seconds. The
+    // master switch (overheatEnabled) gates the whole watch;
+    // the 10-minute suppression (tapped "keep using it")
+    // blocks the dialog while it lasts, and lifts early as
+    // soon as a check finds the phone cool again.
+    LaunchedEffect(torchOn, overheatEnabled) {
+        if (!torchOn || !overheatEnabled) {
             overheatWarned = false
             return@LaunchedEffect
         }
         while (true) {
-            if (!overheatWarned && overheatMonitor.isOverheated()) {
+            if (!overheatMonitor.isOverheated()) {
+                // Cooled down: any suppression lifts early,
+                // so the next real overheat warns again.
+                overheatMonitor.clearSuppression()
+            } else if (!overheatWarned &&
+                !overheatMonitor.isSuppressed()
+            ) {
                 overheatWarned = true
                 if (overheatMonitor.actionClose) {
                     turnOffLight()
@@ -507,7 +596,7 @@ fun TuxunLEDApp(torch: TorchController) {
                 }
             }
             delay(15_000L)
-            if (!torchOn) return@LaunchedEffect
+            if (!torchOn || !overheatEnabled) return@LaunchedEffect
         }
     }
 
@@ -1032,7 +1121,7 @@ fun TuxunLEDApp(torch: TorchController) {
                         )
                         SegmentedButton(
                             selected = isSosMode,
-                            onClick = { switchMode(LightMode.SOS) },
+                            onClick = { requestMode(LightMode.SOS) },
                             shape = SegmentedButtonDefaults.itemShape(
                                 index = 2, count = 4
                             ),
@@ -1046,7 +1135,7 @@ fun TuxunLEDApp(torch: TorchController) {
                         )
                         SegmentedButton(
                             selected = isStrobeMode,
-                            onClick = { switchMode(LightMode.STROBE) },
+                            onClick = { requestMode(LightMode.STROBE) },
                             shape = SegmentedButtonDefaults.itemShape(
                                 index = 3, count = 4
                             ),
@@ -1185,7 +1274,9 @@ fun TuxunLEDApp(torch: TorchController) {
                             versionName = BuildConfig.VERSION_NAME
                         )
                         "overheat" -> OverheatScreen(
-                            onBack = { screen = "settings" }
+                            onBack = { screen = "settings" },
+                            enabled = overheatEnabled,
+                            onEnabledChange = { overheatEnabled = it }
                         )
                         "language" -> LanguageScreen(
                             onBack = { screen = "settings" }
@@ -1218,14 +1309,54 @@ fun TuxunLEDApp(torch: TorchController) {
                 }
             )
         }
-        if (showStrobeWarning) {
+        // SOS / strobe confirmation (v0.9.0): every tap on SOS
+        // or strobe asks first. The OK button stays grey until
+        // the checkbox is ticked; Cancel (or back / outside
+        // tap) leaves the mode and the light exactly as they
+        // were. This is the only signal dialog now — the v0.6.0
+        // once-per-device strobe warning is gone.
+        if (confirmMode != null) {
+            val pending = confirmMode
             AlertDialog(
-                onDismissRequest = { showStrobeWarning = false },
-                title = { Text(stringResource(R.string.strobe_warning_title)) },
-                text = { Text(stringResource(R.string.strobe_warning_text)) },
+                onDismissRequest = { confirmMode = null },
+                title = {
+                    Text(stringResource(R.string.signal_confirm_title))
+                },
+                text = {
+                    Column {
+                        Text(
+                            stringResource(R.string.signal_confirm_text)
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Checkbox(
+                                checked = confirmChecked,
+                                onCheckedChange = { confirmChecked = it }
+                            )
+                            Text(
+                                stringResource(R.string.signal_confirm_ack)
+                            )
+                        }
+                    }
+                },
                 confirmButton = {
-                    TextButton(onClick = { showStrobeWarning = false }) {
-                        Text(stringResource(R.string.strobe_warning_dismiss))
+                    TextButton(
+                        enabled = confirmChecked,
+                        onClick = {
+                            confirmMode = null
+                            if (pending != null) {
+                                haptics.click()
+                                switchMode(pending)
+                            }
+                        }
+                    ) { Text(stringResource(R.string.signal_confirm_ok)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmMode = null }) {
+                        Text(stringResource(R.string.signal_confirm_cancel))
                     }
                 }
             )
@@ -1254,13 +1385,28 @@ fun TuxunLEDApp(torch: TorchController) {
                 }
             )
         }
-        // Overheat stop (v0.8.0): "close" means the light was
-        // already turned off for cooling down; "remind" means
-        // the light is still on and the user decides.
+        // Overheat stop (v0.8.0, two buttons in v0.9.0):
+        // "close" means the light was already turned off for
+        // cooling down; "remind" means the light is still on
+        // and the user decides. "Keep using it" (primary
+        // colour) closes the dialog and buys a 10-minute
+        // suppression — no overheat dialog for 10 minutes, so
+        // the light can actually be used — and in close mode
+        // it lights the lamp again. "Turn off and let it cool"
+        // (error colour) leaves the light off. Dismissing by
+        // back press or an outside tap behaves like the red
+        // button: with an overheated phone, failing safe (light
+        // off) is the only honest default.
         if (overheatDialog != null) {
             val isClose = overheatDialog == "close"
             AlertDialog(
-                onDismissRequest = { overheatDialog = null },
+                onDismissRequest = {
+                    overheatDialog = null
+                    if (torchOn) {
+                        turnOffLight()
+                        cancelTimer()
+                    }
+                },
                 title = {
                     Text(
                         stringResource(
@@ -1278,8 +1424,35 @@ fun TuxunLEDApp(torch: TorchController) {
                     )
                 },
                 confirmButton = {
-                    TextButton(onClick = { overheatDialog = null }) {
-                        Text(stringResource(R.string.overheat_dismiss))
+                    TextButton(
+                        onClick = {
+                            overheatDialog = null
+                            overheatMonitor.suppressFor10Min()
+                            if (isClose) {
+                                relightAfterOverheat()
+                            }
+                        }
+                    ) {
+                        Text(
+                            stringResource(R.string.overheat_continue),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            overheatDialog = null
+                            if (torchOn) {
+                                turnOffLight()
+                                cancelTimer()
+                            }
+                        }
+                    ) {
+                        Text(
+                            stringResource(R.string.overheat_cool_down),
+                            color = MaterialTheme.colorScheme.error
+                        )
                     }
                 }
             )
