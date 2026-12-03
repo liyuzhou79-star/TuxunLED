@@ -11,8 +11,18 @@ android {
         applicationId = "com.tuxunled.android.legacy"
         minSdk = 21
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.8.0"
+        versionCode = 9
+        versionName = "0.9.0"
+        // v0.9.0 slimming: drop every library's unneeded
+        // translations (AppCompat alone ships over a hundred
+        // languages). Keep only the twelve the app ships —
+        // zh-rTW must be listed explicitly, "zh" does not
+        // cover it. The default values/ (Simplified Chinese)
+        // is the fallback and is always kept.
+        resConfigs(
+            "en", "zh", "zh-rTW", "ja", "ko", "es",
+            "fr", "de", "ru", "pt", "it", "tr"
+        )
     }
 
     // Same pinned test signing as the modern module: the keystore
