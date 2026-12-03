@@ -264,13 +264,18 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
+            // maxHeight belongs to the BoxWithConstraints
+            // scope; capture it here, because the inner
+            // Column's own scope hides it (the compiler
+            // refuses an implicit receiver inside it).
+            val minHeight = maxHeight
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState())
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = maxHeight)
+                        .heightIn(min = minHeight)
                         .padding(horizontal = 24.dp)
                 ) {
                     Spacer(Modifier.height(8.dp))
