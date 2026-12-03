@@ -14,7 +14,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -81,6 +80,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import com.tuxunled.android.ui.theme.TuxunLEDTheme
 import com.tuxunled.shared.STROBE_DEFAULT_PERCENT
 import com.tuxunled.shared.TimerPreset
@@ -96,6 +96,18 @@ import kotlin.math.roundToInt
  * (an Int saves with no custom Saver; the enum itself would
  * need one). 0 = torch, 1 = screen, 2 = SOS, 3 = strobe. */
 private enum class LightMode { TORCH, SCREEN, SOS, STROBE }
+
+/** Screen-mode background colour (v1.0.1): white while the
+ * screen light is on, the dark theme background otherwise. A
+ * pure function of the current state — no animation sits
+ * between the state and this colour, so the banner and the
+ * page switch in the same beat as the light. (Before: a
+ * 300ms animateColorAsState here made the banner and the page
+ * trail every toggle by one step.) Unit-tested in
+ * ScreenColorTest. */
+internal fun screenBackgroundColor(
+    screenLight: Boolean, darkBackground: Color
+): Color = if (screenLight) Color.White else darkBackground
 
 class MainActivity : ComponentActivity() {
     private lateinit var torch: TorchController
@@ -426,6 +438,13 @@ fun TuxunLEDApp(torch: TorchController) {
     val activity = context as? Activity
     SideEffect {
         val window = activity?.window ?: return@SideEffect
+        // Status-bar icons switch black/white in the same beat
+        // as the light (v1.0.1): dark icons on the white screen,
+        // light icons on the dark screen — otherwise they vanish
+        // against the new background for a beat, like the banner
+        // used to.
+        WindowCompat.getInsetsController(window, window.decorView)
+            .isAppearanceLightStatusBars = screenLight
         val params = window.attributes
         if (screenLight) {
             params.screenBrightness =
@@ -629,18 +648,18 @@ fun TuxunLEDApp(torch: TorchController) {
     }
 
     TuxunLEDTheme {
-        // Screen light: the whole screen fades to white over
-        // 300ms instead of jumping (design card: no hard jumps
-        // on a mode change). Defined here, inside the theme,
-        // so MaterialTheme.colorScheme reads the dark scheme.
-        val screenBg by animateColorAsState(
-            targetValue = if (screenLight) {
-                Color.White
-            } else {
-                MaterialTheme.colorScheme.background
-            },
-            animationSpec = tween(300),
-            label = "screenBg"
+        // Screen light (v1.0.1): the background takes the new
+        // colour in the same beat as the light — no fade. The
+        // 300ms animateColorAsState that used to sit here made
+        // the banner and the page trail every toggle by one
+        // step (the light, the title and the status all flip
+        // at once; only the background faded after them, so
+        // for a beat the title was white on white when
+        // switching off, black on dark when switching on).
+        // Defined here, inside the theme, so
+        // MaterialTheme.colorScheme reads the dark scheme.
+        val screenBg = screenBackgroundColor(
+            screenLight, MaterialTheme.colorScheme.background
         )
         // Settings navigation (v0.8.0): the settings screens
         // overlay the home screen; the home composition stays

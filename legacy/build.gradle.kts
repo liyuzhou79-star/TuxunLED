@@ -11,8 +11,8 @@ android {
         applicationId = "com.tuxunled.android.legacy"
         minSdk = 21
         targetSdk = 35
-        versionCode = 11
-        versionName = "1.0.0"
+        versionCode = 12
+        versionName = "1.0.1"
         // v0.9.0 slimming: drop every library's unneeded
         // translations (AppCompat alone ships over a hundred
         // languages). Keep only the twelve the app ships —

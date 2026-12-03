@@ -31,6 +31,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.Toolbar
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.view.ViewCompat
 import com.tuxunled.shared.OVERHEAT_DEFAULT_THRESHOLD_C
 import com.tuxunled.shared.STROBE_DEFAULT_PERCENT
@@ -67,6 +68,7 @@ import com.tuxunled.shared.strobeHertzDisplay
 class MainActivity : BaseActivity() {
     private lateinit var torch: TorchController
     private lateinit var haptics: Haptics
+    private lateinit var toolbar: Toolbar
     private lateinit var rootScroll: View
     private lateinit var powerButton: Button
     private lateinit var statusText: TextView
@@ -676,7 +678,7 @@ class MainActivity : BaseActivity() {
         setContentView(R.layout.activity_main)
         // Home top bar (v0.8.0): the title plus the gear menu
         // that opens Settings.
-        val toolbar = findViewById<Toolbar>(R.id.toolbar)
+        toolbar = findViewById(R.id.toolbar)
         setSupportActionBar(toolbar)
         supportActionBar?.title = getString(R.string.app_name)
         torch = TorchController(this)
@@ -1328,9 +1330,44 @@ class MainActivity : BaseActivity() {
      * keep the screen awake, only while the screen light is on.
      * Anything else restores the dark background, the system
      * screen brightness and lets the screen sleep again.
+     * The top bar switches in the same beat as the page
+     * (v1.0.1): it used to keep its dark theme colours whatever
+     * the screen did, so in screen mode the page was white
+     * under a dark banner. White bar + black title while the
+     * screen light is on, dark bar + light title otherwise —
+     * set at once, no fade. The gear is a fixed amber vector,
+     * so it is tinted black on white (amber on white goes
+     * faint); mutate() first, or the tint would leak into the
+     * shared drawable. findItem is null-safe: if the menu has
+     * not been inflated yet there is no gear to tint.
      */
     private fun applyScreenUi() {
         val screenLight = mode == Mode.SCREEN && torchOn && brightness > 0
+        toolbar.setBackgroundColor(
+            ContextCompat.getColor(
+                this,
+                if (screenLight) android.R.color.white
+                else R.color.background
+            )
+        )
+        toolbar.setTitleTextColor(
+            ContextCompat.getColor(
+                this,
+                if (screenLight) R.color.text_on_amber
+                else R.color.text_primary
+            )
+        )
+        toolbar.menu.findItem(R.id.action_settings)?.icon?.let { icon ->
+            DrawableCompat.setTint(
+                DrawableCompat.wrap(icon.mutate()),
+                ContextCompat.getColor(
+                    this,
+                    if (screenLight) R.color.text_on_amber
+                    else R.color.amber
+                )
+            )
+            toolbar.invalidate()
+        }
         if (screenLight) {
             rootScroll.setBackgroundColor(
                 ContextCompat.getColor(this, android.R.color.white)
