@@ -6,4 +6,7 @@
     <color name="text_primary">#EDEDED</color>
     <color name="text_secondary">#BDBDBD</color>
     <color name="text_on_amber">#000000</color>
+    <!-- M3 dark-theme error colour (v0.9.0): the "turn off and
+         let it cool" button on the overheat dialog. -->
+    <color name="error_red">#F2B8B5</color>
 </resources>

@@ -1,7 +1,6 @@
 package com.tuxunled.android.legacy
 
 import android.Manifest
-import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
@@ -19,6 +18,8 @@ import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.Button
+import android.widget.CheckBox
+import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
@@ -368,14 +369,54 @@ class MainActivity : BaseActivity() {
             .getString("overheat_action", "close") != "remind"
     }
 
+    /** The master switch (v0.9.0): off means no overheat
+     * monitoring at all. Stored in prefs, default on. */
+    private fun overheatEnabled(): Boolean {
+        return getSharedPreferences("tuxunled_prefs", MODE_PRIVATE)
+            .getBoolean("overheat_enabled", true)
+    }
+
+    /** True while a "keep using it" suppression is running:
+     * 10 minutes from the tap, or until the phone cools down
+     * (clearOverheatSuppression). Stored in prefs so it
+     * survives a rotation or a relaunch inside the window. */
+    private fun isOverheatSuppressed(): Boolean {
+        val until = getSharedPreferences("tuxunled_prefs", MODE_PRIVATE)
+            .getLong("overheat_suppressed_until_ms", 0L)
+        return until > System.currentTimeMillis()
+    }
+
+    /** Start the 10-minute suppression (v0.9.0). */
+    private fun suppressOverheat10Min() {
+        getSharedPreferences("tuxunled_prefs", MODE_PRIVATE).edit()
+            .putLong(
+                "overheat_suppressed_until_ms",
+                System.currentTimeMillis() + 10 * 60 * 1000L
+            ).apply()
+    }
+
+    /** Lift the suppression early: the phone has cooled below
+     * the trigger, so the next real overheat must warn again. */
+    private fun clearOverheatSuppression() {
+        getSharedPreferences("tuxunled_prefs", MODE_PRIVATE).edit()
+            .remove("overheat_suppressed_until_ms").apply()
+    }
+
     /** Check once; if overheated, act and return true. Only
      * one warning per round: the flag resets when the light
-     * goes off, so the next switch-on is watched again. */
+     * goes off, so the next switch-on is watched again. The
+     * master switch gates the whole watch, and a "keep using
+     * it" suppression (10 minutes, or until the phone cools
+     * down) blocks the dialog while it lasts (v0.9.0). */
     private fun fireOverheatIfNeeded(): Boolean {
-        if (!torchOn || overheatWarned) return false
+        if (!torchOn || overheatWarned || !overheatEnabled()) return false
         if (!isOverheated(batteryTempC(), overheatThreshold(), false)) {
+            // Cooled down: any suppression lifts early, so the
+            // next real overheat warns again.
+            clearOverheatSuppression()
             return false
         }
+        if (isOverheatSuppressed()) return false
         overheatWarned = true
         if (overheatActionClose()) {
             turnOffForOverheat()
@@ -400,12 +441,62 @@ class MainActivity : BaseActivity() {
         cancelTimer()
     }
 
+    /** Re-light after the user taps "keep using it" on the
+     * overheat dialog (v0.9.0): the light was turned off for
+     * cooling down (close mode), and the tap means "I want
+     * the light back". Torch mode needs a hardware call;
+     * screen / SOS / strobe resume from torchOn = true. A
+     * stored 0% is bumped to full first, like the power
+     * button does. */
+    private fun relightAfterOverheat() {
+        if (brightness <= 0) {
+            brightness = 100
+            if (mode != Mode.STROBE) {
+                brightnessSeekBar.progress = 100
+                brightnessValueText.text =
+                    getString(R.string.brightness_value, 100)
+            }
+        }
+        when (mode) {
+            Mode.TORCH -> {
+                if (!hasCameraPermission() || !torch.hasFlash) return
+                if (torch.setTorch(true, brightness)) {
+                    torchOn = true
+                    applyTorchUi(true)
+                } else {
+                    setStatus(R.string.torch_error)
+                }
+            }
+            Mode.SCREEN -> {
+                torchOn = true
+                applyTorchUi(true)
+                applyScreenUi()
+            }
+            Mode.SOS -> {
+                torchOn = true
+                applyTorchUi(true)
+                startSos()
+            }
+            Mode.STROBE -> {
+                torchOn = true
+                applyTorchUi(true)
+                startStrobe()
+            }
+        }
+    }
+
     /** The overheat note: "close" means the light was already
      * turned off for cooling down; "remind" means the light
-     * is still on and the user decides. */
+     * is still on and the user decides. Two buttons (v0.9.0):
+     * "keep using it" (primary colour) closes the dialog and
+     * buys a 10-minute suppression — and in close mode lights
+     * the lamp again; "turn off and let it cool" (error
+     * colour) leaves the light off. Dismissing by back press
+     * behaves like the red button: with an overheated phone,
+     * failing safe (light off) is the only honest default. */
     private fun showOverheatDialog(wasClosed: Boolean) {
         if (isFinishing) return
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle(
                 if (wasClosed) R.string.overheat_close_title
                 else R.string.overheat_warn_title
@@ -414,8 +505,68 @@ class MainActivity : BaseActivity() {
                 if (wasClosed) R.string.overheat_close_text
                 else R.string.overheat_warn_text
             )
-            .setPositiveButton(R.string.overheat_dismiss, null)
-            .show()
+            .setPositiveButton(R.string.overheat_continue) { _, _ ->
+                suppressOverheat10Min()
+                if (wasClosed) {
+                    relightAfterOverheat()
+                }
+            }
+            .setNegativeButton(R.string.overheat_cool_down) { _, _ ->
+                if (torchOn) {
+                    turnOffForOverheat()
+                }
+            }
+            .setOnCancelListener {
+                if (torchOn) {
+                    turnOffForOverheat()
+                }
+            }
+            .create()
+        dialog.setOnShowListener {
+            // The negative button takes the error colour (M3
+            // error, dark theme); the positive one keeps the
+            // theme accent, which is the primary colour here.
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(
+                ContextCompat.getColor(this, R.color.error_red)
+            )
+        }
+        dialog.show()
+    }
+
+    /** SOS / strobe gate (v0.9.0): tapping SOS or strobe asks
+     * first, every time. The OK button stays grey until the
+     * checkbox is ticked; Cancel leaves the mode and the
+     * light exactly as they were. This replaces the v0.6.0
+     * once-per-device strobe warning — one dialog only, never
+     * two. */
+    private fun askSignalConfirm(to: Mode) {
+        if (mode == to) return
+        val checkBox = CheckBox(this).apply {
+            text = getString(R.string.signal_confirm_ack)
+        }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (24 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 3, pad, 0)
+            addView(checkBox)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.signal_confirm_title)
+            .setMessage(R.string.signal_confirm_text)
+            .setView(container)
+            .setPositiveButton(R.string.signal_confirm_ok) { _, _ ->
+                switchMode(to)
+            }
+            .setNegativeButton(R.string.signal_confirm_cancel, null)
+            .create()
+        dialog.setOnShowListener {
+            val ok = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            ok.isEnabled = false
+            checkBox.setOnCheckedChangeListener { _, checked ->
+                ok.isEnabled = checked
+            }
+        }
+        dialog.show()
     }
 
     /** (Re)start the watch: check at once, then every 15s
@@ -530,8 +681,8 @@ class MainActivity : BaseActivity() {
         modeStrobeButton = findViewById(R.id.mode_strobe_button)
         modeTorchButton.setOnClickListener { switchMode(Mode.TORCH) }
         modeScreenButton.setOnClickListener { switchMode(Mode.SCREEN) }
-        modeSosButton.setOnClickListener { switchMode(Mode.SOS) }
-        modeStrobeButton.setOnClickListener { switchMode(Mode.STROBE) }
+        modeSosButton.setOnClickListener { askSignalConfirm(Mode.SOS) }
+        modeStrobeButton.setOnClickListener { askSignalConfirm(Mode.STROBE) }
         updateModeRow()
         timerNoneButton = findViewById(R.id.timer_none_button)
         timer5Button = findViewById(R.id.timer_5_button)
@@ -958,31 +1109,45 @@ class MainActivity : BaseActivity() {
     }
 
     /**
-     * Mode switch. Screen mode kills the flash (torchOn stays as
-     * the light-on state); SOS mode starts the signal at once
-     * (torchOn is forced on — SOS is on by itself); strobe mode
-     * starts flashing at once (same); switching back to torch
-     * re-lights the flash only when permission and a flash are
-     * there, and restores the system screen brightness either
-     * way. Leaving SOS or strobe stops the loop and kills the
-     * flash first, so no step can re-light it after.
+     * Mode switch. Iron rule (v0.9.0): the display state must
+     * equal the real light state. The switch first captures how
+     * the light was (wasOn), stops any SOS / strobe loop and
+     * clears the shared on-state, and then each target branch
+     * rebuilds torchOn from wasOn — so the button and the
+     * status line can never claim a light that is actually
+     * dark. Screen mode kills the flash (the screen is the
+     * light now, so it is on only when it was on and the
+     * slider is above dark); SOS / strobe start at once
+     * (torchOn is forced on — they are on by themselves);
+     * switching back to torch re-lights the flash only when
+     * permission and a flash are there, and restores the
+     * system screen brightness either way.
      */
     private fun switchMode(to: Mode) {
         if (mode == to) return
+        val wasOn = torchOn
         if (mode == Mode.SOS) {
             stopSos()
         }
         if (mode == Mode.STROBE) {
             stopStrobe()
         }
+        if (mode == Mode.SOS || mode == Mode.STROBE) {
+            torchOn = false
+        }
         mode = to
         updateModeRow()
         syncSliderToMode()
         when (to) {
             Mode.SCREEN -> {
-                if (torchOn) {
+                // Kill the flash; the screen is the light now,
+                // so it is on only when it was on and the
+                // slider is above dark. A 0% slider means dark,
+                // and the button must show dark too.
+                if (wasOn) {
                     runCatching { torch.setTorch(false) }
                 }
+                torchOn = wasOn && brightness > 0
                 // The screen light needs no permission; the
                 // torch's allow button and "cannot dim" note do
                 // not apply.
@@ -1004,6 +1169,15 @@ class MainActivity : BaseActivity() {
             Mode.SOS -> {
                 // SOS is on by itself: entering it starts the
                 // signal whatever the power switch said before.
+                // A stored 0% would leave the flash dark while
+                // the button shows on, so bump it to full
+                // first, like strobe already does.
+                if (brightness <= 0) {
+                    brightness = 100
+                    brightnessSeekBar.progress = 100
+                    brightnessValueText.text =
+                        getString(R.string.brightness_value, 100)
+                }
                 torchOn = true
                 // No flash: the button is disabled, so this is
                 // only a safety net.
@@ -1051,25 +1225,11 @@ class MainActivity : BaseActivity() {
                 brightnessSeekBar.isEnabled = true
                 applyTorchUi(true)
                 startStrobe()
-                // Safety warning, once per device: flashing
-                // light can be unpleasant, and people with
-                // photosensitive epilepsy should not look at
-                // it. The strobe starts anyway — the warning
-                // is a reminder, not a gate.
-                val prefs = getSharedPreferences(
-                    "tuxunled_prefs", Context.MODE_PRIVATE
-                )
-                if (!prefs.getBoolean("strobe_warning_shown", false)) {
-                    prefs.edit()
-                        .putBoolean("strobe_warning_shown", true).apply()
-                    AlertDialog.Builder(this)
-                        .setTitle(R.string.strobe_warning_title)
-                        .setMessage(R.string.strobe_warning_text)
-                        .setPositiveButton(
-                            R.string.strobe_warning_dismiss, null
-                        )
-                        .show()
-                }
+                // The v0.6.0 once-per-device strobe warning is
+                // gone in v0.9.0: the confirm dialog in
+                // askSignalConfirm is the only signal dialog
+                // now, and it asks every time, before the
+                // strobe starts.
             }
             Mode.TORCH -> {
                 applyScreenUi() // restores screen brightness + dark bg
@@ -1090,7 +1250,16 @@ class MainActivity : BaseActivity() {
                 if (!torch.supportsBrightness) {
                     brightnessNoteText.visibility = View.VISIBLE
                 }
-                if (torchOn) {
+                if (wasOn) {
+                    // Pressing power always lights up: a stored
+                    // 0% is bumped back to full first, like the
+                    // power button does.
+                    if (brightness <= 0) {
+                        brightness = 100
+                        brightnessSeekBar.progress = 100
+                        brightnessValueText.text =
+                            getString(R.string.brightness_value, 100)
+                    }
                     if (hasCameraPermission()) {
                         if (!torch.setTorch(true, brightness)) {
                             torchOn = false
@@ -1098,6 +1267,7 @@ class MainActivity : BaseActivity() {
                             cancelTimer()
                             setStatus(R.string.torch_error)
                         } else {
+                            torchOn = true
                             applyTorchUi(true)
                         }
                     } else {
@@ -1108,6 +1278,7 @@ class MainActivity : BaseActivity() {
                         allowButton.visibility = View.VISIBLE
                     }
                 } else {
+                    torchOn = false
                     applyTorchUi(false)
                     if (!hasCameraPermission()) {
                         setStatus(R.string.need_permission)
