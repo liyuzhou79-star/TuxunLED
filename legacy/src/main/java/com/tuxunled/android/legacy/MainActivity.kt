@@ -1,6 +1,7 @@
 package com.tuxunled.android.legacy
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.drawable.TransitionDrawable
@@ -20,18 +21,25 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
+import com.tuxunled.shared.STROBE_DEFAULT_PERCENT
 import com.tuxunled.shared.screenBrightnessForPercent
 import com.tuxunled.shared.sosCycle
+import com.tuxunled.shared.strobeHalfPeriodMs
+import com.tuxunled.shared.strobeHertzDisplay
 
 /**
- * v0.5.0 legacy: one big power button, one status line, a
+ * v0.6.0 legacy: one big power button, one status line, a
  * brightness slider (0-100%), haptic feedback (always on), and
- * a mode row: torch | screen | SOS. Screen mode turns the
- * flash off and lights the whole screen white instead, at the
- * slider's brightness, keeping the screen awake only while it
- * is on. SOS mode blinks ...---... in a loop (shared timing);
- * the halo pulses in Morse rhythm with the flash, while the
- * button face stays amber for the whole signal.
+ * a mode row: torch | screen | SOS | strobe. Screen mode turns
+ * the flash off and lights the whole screen white instead, at
+ * the slider's brightness, keeping the screen awake only while
+ * it is on. SOS mode blinks ...---... in a loop (shared
+ * timing); the halo pulses in Morse rhythm with the flash,
+ * while the button face stays amber for the whole signal.
+ * Strobe mode flips the flash on/off at the slider's rate
+ * (2-20 flashes per second, shared timing); the halo snaps
+ * with each flip, and the button face stays amber while it
+ * is flashing.
  * * Motion follows the same design-card standard as the modern
  * module, done with the View animation system: press scales to
  * 0.95 and springs back (OvershootInterpolator), the button face
@@ -54,19 +62,34 @@ class MainActivity : AppCompatActivity() {
     private lateinit var modeTorchButton: Button
     private lateinit var modeScreenButton: Button
     private lateinit var modeSosButton: Button
+    private lateinit var modeStrobeButton: Button
     private lateinit var faceTransition: TransitionDrawable
     private var torchOn = false
     private var brightness = 100
-    // Mode (v0.5.0): torch, screen light, or SOS. torchOn is
-    // shared as the light-on state — true means "the light is
-    // on" in either mode, and in SOS mode it means "the signal
-    // is sending".
+    // Mode (v0.6.0): torch, screen light, SOS, or strobe.
+    // torchOn is shared as the light-on state — true means
+    // "the light is on" in either mode, and in SOS mode it
+    // means "the signal is sending", in strobe mode "it is
+    // flashing".
     private var mode = Mode.TORCH
     // SOS blink phase (v0.5.0): the loop sets this on every
     // step, so the halo pulses in Morse rhythm with the real
     // flash. Only read while mode is SOS and torchOn is true,
     // so a stale value can never show.
     private var sosBlink = false
+    // Strobe (v0.6.0): the slider is frequency here, not
+    // brightness, so the rate has its own 0-100 value —
+    // brightness keeps meaning flash intensity and is left
+    // alone when the mode changes. Default 44% is about
+    // 10 flashes per second (shared STROBE_DEFAULT_PERCENT).
+    private var strobePercent = STROBE_DEFAULT_PERCENT
+    // Strobe blink phase: the loop flips this every half
+    // cycle, so the halo snaps with the real flash. Only read
+    // while mode is STROBE and torchOn is true.
+    private var strobeBlink = false
+    // Which half of a strobe cycle we are in: true = lit.
+    private var strobeLit = false
+    private val strobeHandler = Handler(Looper.getMainLooper())
     // The SOS cycle, from the shared sosCycle() (v0.5.0):
     // ...---..., short 200ms, long 600ms, 1000ms dark at the
     // end of a cycle before it loops.
@@ -143,6 +166,98 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * One strobe half-cycle per post: flip the flash, update
+     * the blink, then post the next half-cycle. The rate is
+     * re-read every half-cycle (shared strobeHalfPeriodMs),
+     * so a slider drag takes effect within one flip. The
+     * guard at the top stops the loop the moment the mode
+     * changes or the power goes off — and every way out (mode
+     * switch, power off, app exit) also removes this callback
+     * and kills the flash synchronously, so no step can
+     * re-light the torch after the stop.
+     */
+    private val strobeRunnable = object : Runnable {
+        override fun run() {
+            if (mode != Mode.STROBE || !torchOn) return
+            if (strobeLit) {
+                if (brightness <= 0) {
+                    runCatching { torch.setTorch(false) }
+                    strobeBlink = false
+                } else if (torch.setTorch(true, brightness)) {
+                    strobeBlink = true
+                } else {
+                    torchOn = false
+                    stopStrobe()
+                    applyTorchUi(false)
+                    setStatus(R.string.torch_error)
+                    return
+                }
+            } else {
+                runCatching { torch.setTorch(false) }
+                strobeBlink = false
+            }
+            applyStrobeButtonBlink()
+            strobeLit = !strobeLit
+            strobeHandler.postDelayed(this, strobeHalfPeriodMs(strobePercent))
+        }
+    }
+
+    /** Start the strobe loop, lit first. */
+    private fun startStrobe() {
+        strobeLit = true
+        strobeBlink = false
+        strobeHandler.post(strobeRunnable)
+    }
+
+    /** Stop the strobe loop and kill the flash at once. */
+    private fun stopStrobe() {
+        strobeHandler.removeCallbacks(strobeRunnable)
+        strobeBlink = false
+        runCatching { torch.setTorch(false) }
+    }
+
+    /** Strobe blink: the halo snaps with each flip, set
+     * instantly per half-cycle (no fade — at 20Hz a half
+     * cycle is 25ms, and any fade would smooth the flashing
+     * into a mush). The button face stays amber while it is
+     * flashing. */
+    private fun applyStrobeButtonBlink() {
+        if (mode != Mode.STROBE || !torchOn) return
+        haloView.animate().cancel()
+        if (strobeBlink) {
+            haloView.scaleX = 1f
+            haloView.scaleY = 1f
+            haloView.alpha = 1f
+        } else {
+            haloView.scaleX = 0.8f
+            haloView.scaleY = 0.8f
+            haloView.alpha = 0f
+        }
+    }
+
+    /**
+     * The slider shows brightness in every mode except strobe,
+     * where it shows the flash rate. Call it on every mode
+     * switch so the thumb and the number never show the other
+     * mode's value. Setting progress in code fires
+     * onProgressChanged with fromUser=false, which returns
+     * early — no side effects.
+     */
+    private fun syncSliderToMode() {
+        if (mode == Mode.STROBE) {
+            brightnessSeekBar.progress = strobePercent
+            brightnessValueText.text = getString(
+                R.string.strobe_value,
+                strobeHertzDisplay(strobePercent)
+            )
+        } else {
+            brightnessSeekBar.progress = brightness
+            brightnessValueText.text =
+                getString(R.string.brightness_value, brightness)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -159,9 +274,11 @@ class MainActivity : AppCompatActivity() {
         modeTorchButton = findViewById(R.id.mode_torch_button)
         modeScreenButton = findViewById(R.id.mode_screen_button)
         modeSosButton = findViewById(R.id.mode_sos_button)
+        modeStrobeButton = findViewById(R.id.mode_strobe_button)
         modeTorchButton.setOnClickListener { switchMode(Mode.TORCH) }
         modeScreenButton.setOnClickListener { switchMode(Mode.SCREEN) }
         modeSosButton.setOnClickListener { switchMode(Mode.SOS) }
+        modeStrobeButton.setOnClickListener { switchMode(Mode.STROBE) }
         updateModeRow()
 
         faceTransition = TransitionDrawable(
@@ -221,6 +338,28 @@ class MainActivity : AppCompatActivity() {
                     seekBar: SeekBar, progress: Int, fromUser: Boolean
                 ) {
                     if (!fromUser) return
+                    if (mode == Mode.STROBE) {
+                        // Strobe: the slider is frequency, not
+                        // brightness — the intensity stays as it
+                        // was. The loop re-reads the rate every
+                        // half cycle, so a drag takes effect
+                        // within one flip. 0% still flashes,
+                        // just at the slowest 2Hz — dragging
+                        // left never turns the light off.
+                        strobePercent = progress
+                        val hz = strobeHertzDisplay(progress)
+                        brightnessValueText.text =
+                            getString(R.string.strobe_value, hz)
+                        // Only the number changes while dragging:
+                        // swap it at once, no fade, or the text
+                        // would flicker.
+                        if (torchOn) {
+                            setStatusTextInstant(
+                                getString(R.string.status_strobe_on, hz)
+                            )
+                        }
+                        return
+                    }
                     brightness = progress
                     brightnessValueText.text =
                         getString(R.string.brightness_value, progress)
@@ -301,6 +440,7 @@ class MainActivity : AppCompatActivity() {
             setStatus(R.string.no_flash)
             powerButton.isEnabled = false
             modeSosButton.isEnabled = false
+            modeStrobeButton.isEnabled = false
             brightnessValueText.visibility = View.GONE
             brightnessSeekBar.visibility = View.GONE
             brightnessNoteText.visibility = View.GONE
@@ -344,10 +484,10 @@ class MainActivity : AppCompatActivity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != REQUEST_CAMERA) return
         // The dialog was asked for in torch mode; if the user has
-        // since switched to screen or SOS mode, the light and the
-        // status there do not depend on this answer (in SOS mode
-        // the signal stays paused until the power button is
-        // pressed again).
+        // since switched to screen, SOS or strobe mode, the light
+        // and the status there do not depend on this answer (in
+        // SOS / strobe mode the signal stays paused until the
+        // power button is pressed again).
         if (mode != Mode.TORCH) return
         if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
             allowButton.visibility = View.GONE
@@ -359,18 +499,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun toggleTorch() {
-        if (mode == Mode.SOS) {
-            // SOS: the power button starts and stops the signal.
-            // Turning it off stops the loop and kills the flash
-            // at once; turning it on restarts the loop. A stored
-            // 0% is bumped back to full first, like the other
-            // modes.
+        if (mode == Mode.SOS || mode == Mode.STROBE) {
+            // SOS / strobe: the power button starts and stops
+            // the signal. Turning it off stops the loop and
+            // kills the flash at once; turning it on restarts
+            // the loop. A stored 0% is bumped back to full
+            // first, like the other modes.
             val next = !torchOn
             if (next && brightness <= 0) {
                 brightness = 100
-                brightnessSeekBar.progress = 100
-                brightnessValueText.text =
-                    getString(R.string.brightness_value, 100)
+                if (mode != Mode.STROBE) {
+                    // In strobe mode the slider shows the flash
+                    // rate, not brightness — leave it alone.
+                    brightnessSeekBar.progress = 100
+                    brightnessValueText.text =
+                        getString(R.string.brightness_value, 100)
+                }
             }
             torchOn = next
             if (next) {
@@ -385,9 +529,9 @@ class MainActivity : AppCompatActivity() {
                     return
                 }
                 applyTorchUi(true)
-                startSos()
+                if (mode == Mode.SOS) startSos() else startStrobe()
             } else {
-                stopSos()
+                if (mode == Mode.SOS) stopSos() else stopStrobe()
                 applyTorchUi(false)
             }
             haptics.click()
@@ -473,6 +617,13 @@ class MainActivity : AppCompatActivity() {
                 )
             } else if (mode == Mode.SOS) {
                 setStatusText(getString(R.string.status_sos_on))
+            } else if (mode == Mode.STROBE) {
+                setStatusText(
+                    getString(
+                        R.string.status_strobe_on,
+                        strobeHertzDisplay(strobePercent)
+                    )
+                )
             } else {
                 setStatusText(
                     getString(R.string.status_on_brightness, brightness)
@@ -483,6 +634,8 @@ class MainActivity : AppCompatActivity() {
                 setStatusText(getString(R.string.status_screen_off))
             } else if (mode == Mode.SOS) {
                 setStatusText(getString(R.string.status_sos_off))
+            } else if (mode == Mode.STROBE) {
+                setStatusText(getString(R.string.status_strobe_off))
             } else {
                 setStatus(R.string.status_off)
             }
@@ -492,19 +645,24 @@ class MainActivity : AppCompatActivity() {
     /**
      * Mode switch. Screen mode kills the flash (torchOn stays as
      * the light-on state); SOS mode starts the signal at once
-     * (torchOn is forced on — SOS is on by itself); switching
-     * back to torch re-lights the flash only when permission
-     * and a flash are there, and restores the system screen
-     * brightness either way. Leaving SOS stops the loop and
-     * kills the flash first, so no step can re-light it after.
+     * (torchOn is forced on — SOS is on by itself); strobe mode
+     * starts flashing at once (same); switching back to torch
+     * re-lights the flash only when permission and a flash are
+     * there, and restores the system screen brightness either
+     * way. Leaving SOS or strobe stops the loop and kills the
+     * flash first, so no step can re-light it after.
      */
     private fun switchMode(to: Mode) {
         if (mode == to) return
         if (mode == Mode.SOS) {
             stopSos()
         }
+        if (mode == Mode.STROBE) {
+            stopStrobe()
+        }
         mode = to
         updateModeRow()
+        syncSliderToMode()
         when (to) {
             Mode.SCREEN -> {
                 if (torchOn) {
@@ -547,6 +705,56 @@ class MainActivity : AppCompatActivity() {
                 }
                 applyTorchUi(true)
                 startSos()
+            }
+            Mode.STROBE -> {
+                // Strobe is on by itself too: entering it
+                // starts flashing whatever the power switch
+                // said before. A stored 0% brightness would
+                // leave the flash dark, so bump it to full
+                // first, like the other modes do on power-on.
+                if (brightness <= 0) {
+                    brightness = 100
+                }
+                torchOn = true
+                // No flash: the button is disabled, so this is
+                // only a safety net.
+                if (!torch.hasFlash) {
+                    torchOn = false
+                    setStatus(R.string.no_flash)
+                    return
+                }
+                if (!hasCameraPermission()) {
+                    torchOn = false
+                    setStatus(R.string.need_permission)
+                    allowButton.visibility = View.VISIBLE
+                    return
+                }
+                // In strobe mode the slider is frequency, which
+                // always works — the "cannot dim" note does not
+                // apply, and the slider is always enabled.
+                brightnessNoteText.visibility = View.GONE
+                brightnessSeekBar.isEnabled = true
+                applyTorchUi(true)
+                startStrobe()
+                // Safety warning, once per device: flashing
+                // light can be unpleasant, and people with
+                // photosensitive epilepsy should not look at
+                // it. The strobe starts anyway — the warning
+                // is a reminder, not a gate.
+                val prefs = getSharedPreferences(
+                    "tuxunled_prefs", Context.MODE_PRIVATE
+                )
+                if (!prefs.getBoolean("strobe_warning_shown", false)) {
+                    prefs.edit()
+                        .putBoolean("strobe_warning_shown", true).apply()
+                    AlertDialog.Builder(this)
+                        .setTitle(R.string.strobe_warning_title)
+                        .setMessage(R.string.strobe_warning_text)
+                        .setPositiveButton(
+                            R.string.strobe_warning_dismiss, null
+                        )
+                        .show()
+                }
             }
             Mode.TORCH -> {
                 applyScreenUi() // restores screen brightness + dark bg
@@ -638,6 +846,7 @@ class MainActivity : AppCompatActivity() {
         styleModeButton(modeTorchButton, mode == Mode.TORCH)
         styleModeButton(modeScreenButton, mode == Mode.SCREEN)
         styleModeButton(modeSosButton, mode == Mode.SOS)
+        styleModeButton(modeStrobeButton, mode == Mode.STROBE)
     }
 
     private fun styleModeButton(button: Button, selected: Boolean) {
@@ -685,10 +894,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         if (!isChangingConfigurations) {
-            // Stop the SOS loop first (it also kills the flash),
-            // so no posted step can re-light the torch after
-            // the app is gone.
+            // Stop the SOS and strobe loops first (they also
+            // kill the flash), so no posted step can re-light
+            // the torch after the app is gone.
             stopSos()
+            stopStrobe()
             runCatching { torch.setTorch(false) }
             // The window dies with the activity, but restore the
             // screen brightness explicitly anyway so a finishing
@@ -710,6 +920,6 @@ class MainActivity : AppCompatActivity() {
         private const val REQUEST_CAMERA = 1
     }
 
-    /** The light mode: torch, screen light, or SOS. */
-    private enum class Mode { TORCH, SCREEN, SOS }
+    /** The light mode: torch, screen light, SOS, or strobe. */
+    private enum class Mode { TORCH, SCREEN, SOS, STROBE }
 }

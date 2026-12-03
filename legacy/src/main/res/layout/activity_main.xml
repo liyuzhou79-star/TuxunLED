@@ -82,11 +82,11 @@
         android:textSize="14sp"
         android:visibility="gone" />
 
-    <!-- Mode row: torch | screen | SOS. Three modes since
-         v0.5.0 — strobe comes in a later version, so no dead
-         button for it. The selected one is amber (set in
-         code), the others dark. SOS is disabled on flash-less
-         devices (set in code). -->
+    <!-- Mode row: torch | screen | SOS | strobe. Four modes
+         since v0.6.0 — the row is complete now. The selected
+         one is amber (set in code), the others dark. SOS and
+         strobe are disabled on flash-less devices (set in
+         code). -->
     <LinearLayout
         android:id="@+id/mode_row"
         android:layout_width="match_parent"
@@ -116,6 +116,14 @@
             android:layout_height="48dp"
             android:layout_weight="1"
             android:text="@string/mode_sos"
+            android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/mode_strobe_button"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:text="@string/mode_strobe"
             android:textSize="16sp" />
     </LinearLayout>
 

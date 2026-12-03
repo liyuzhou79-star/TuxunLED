@@ -11,8 +11,15 @@
     <string name="mode_torch">手电</string>
     <string name="mode_screen">屏幕</string>
     <string name="mode_sos">SOS</string>
+    <string name="mode_strobe">频闪</string>
     <string name="status_sos_on">SOS 求救信号·发送中</string>
     <string name="status_sos_off">SOS 求救信号·已关闭</string>
+    <string name="status_strobe_on">频闪·%1$d 次/秒</string>
+    <string name="status_strobe_off">频闪·已关闭</string>
+    <string name="strobe_value">%1$d 次/秒</string>
+    <string name="strobe_warning_title">频闪提醒</string>
+    <string name="strobe_warning_text">频闪灯光可能引起不适，有光敏性癫痫的人请不要直视。只提醒这一次。</string>
+    <string name="strobe_warning_dismiss">我知道了</string>
     <string name="status_screen_on_brightness">屏幕手电·亮度 %1$d%%</string>
     <string name="status_screen_off">屏幕手电·已关闭</string>
     <string name="no_flash">此设备没有闪光灯</string>

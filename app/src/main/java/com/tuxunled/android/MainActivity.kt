@@ -2,6 +2,7 @@ package com.tuxunled.android
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.WindowManager
@@ -71,15 +72,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.tuxunled.android.ui.theme.TuxunLEDTheme
+import com.tuxunled.shared.STROBE_DEFAULT_PERCENT
 import com.tuxunled.shared.screenBrightnessForPercent
 import com.tuxunled.shared.sosCycle
+import com.tuxunled.shared.strobeHalfPeriodMs
+import com.tuxunled.shared.strobeHertzDisplay
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 /** The light mode. Stored as an Int ordinal in rememberSaveable
  * (an Int saves with no custom Saver; the enum itself would
- * need one). 0 = torch, 1 = screen, 2 = SOS. */
-private enum class LightMode { TORCH, SCREEN, SOS }
+ * need one). 0 = torch, 1 = screen, 2 = SOS, 3 = strobe. */
+private enum class LightMode { TORCH, SCREEN, SOS, STROBE }
 
 class MainActivity : ComponentActivity() {
     private lateinit var torch: TorchController
@@ -130,44 +134,69 @@ fun TuxunLEDApp(torch: TorchController) {
     val haptics = remember { Haptics(context) }
     val noFlash = !torch.hasFlash
     val brightnessSupported = torch.supportsBrightness
-    // Mode: torch, screen light, or SOS. Three modes since
-    // v0.5.0 — strobe comes in a later version, so no dead
-    // button is shown for it. Screen mode needs no flash and
-    // no camera permission, so it also works on flash-less
-    // devices; SOS needs the flash, so its button is disabled
-    // there. The on/off state is shared: torchOn means "the
-    // light is on" in whichever mode is active. rememberSaveable
-    // so a rotation keeps the mode (and the light stays on
-    // across it, like the torch does).
+    // Mode: torch, screen light, SOS, or strobe. Four modes
+    // since v0.6.0 — the row is complete now. Screen mode
+    // needs no flash and no camera permission, so it also
+    // works on flash-less devices; SOS and strobe need the
+    // flash, so their buttons are disabled there. The on/off
+    // state is shared: torchOn means "the light is on" in
+    // whichever mode is active. rememberSaveable so a rotation
+    // keeps the mode (and the light stays on across it, like
+    // the torch does).
     var modeIndex by rememberSaveable {
         mutableStateOf(LightMode.TORCH.ordinal)
     }
     val mode = LightMode.values()[modeIndex]
     val isScreenMode = mode == LightMode.SCREEN
     val isSosMode = mode == LightMode.SOS
+    val isStrobeMode = mode == LightMode.STROBE
     // SOS blink phase (v0.5.0): the loop sets this on every
     // step, so the button face and halo pulse in Morse rhythm
     // with the real flash. It only matters while torchOn is
     // true in SOS mode, so a stale value can never show.
     var sosBlink by remember { mutableStateOf(false) }
+    // Strobe (v0.6.0): the slider is frequency here, not
+    // brightness, so the rate has its own 0-100 value —
+    // brightness keeps meaning flash intensity and is left
+    // alone when the mode changes. Default 44% is about
+    // 10 flashes per second (shared STROBE_DEFAULT_PERCENT).
+    var strobePercent by remember { mutableStateOf(STROBE_DEFAULT_PERCENT) }
+    // Strobe blink phase: the loop flips this every half
+    // cycle, so the button face and halo pulse with the real
+    // flash. Only matters while torchOn is true in strobe mode.
+    var strobeBlink by remember { mutableStateOf(false) }
+    // Strobe safety warning, once per device (v0.6.0):
+    // flashing light can be unpleasant, and people with
+    // photosensitive epilepsy should not look at it.
+    val prefs = remember {
+        context.getSharedPreferences("tuxunled_prefs", Context.MODE_PRIVATE)
+    }
+    var showStrobeWarning by remember { mutableStateOf(false) }
     // True only while the screen itself is the light.
     val screenLight = isScreenMode && torchOn && brightness > 0
-    // The button face / halo follow the blink in SOS mode, and
-    // the plain on/off state in the other modes. The icon
-    // itself stays steady (FlashlightOn) during SOS — a 300ms
-    // icon crossfade fighting 200ms blinks would only flicker.
-    val buttonLit = if (isSosMode) torchOn && sosBlink else torchOn
+    // The button face / halo follow the blink in SOS and
+    // strobe mode, and the plain on/off state in the other
+    // modes. The icon itself stays steady (FlashlightOn)
+    // during SOS and strobe — a 300ms icon crossfade fighting
+    // 200ms blinks (or 25ms strobe flips) would only flicker.
+    val buttonLit = if (isSosMode) {
+        torchOn && sosBlink
+    } else if (isStrobeMode) {
+        torchOn && strobeBlink
+    } else {
+        torchOn
+    }
 
     // Mode switch, declared BEFORE any lambda that calls it
     // (a local fun referenced from a lambda body must be
     // declared first — a forward reference fails to compile).
     fun switchMode(to: LightMode) {
         if (mode == to) return
-        // SOS stops the moment we leave it: kill the flash
-        // first. The SOS loop's per-step guard sees the mode
-        // change and returns without touching the torch, so
-        // whatever switchMode does here is final.
-        if (isSosMode) {
+        // SOS and strobe stop the moment we leave them: kill
+        // the flash first. Each loop's per-step guard sees the
+        // mode change and returns without touching the torch,
+        // so whatever switchMode does here is final.
+        if (isSosMode || isStrobeMode) {
             runCatching { torch.setTorch(false) }
         }
         when (to) {
@@ -185,6 +214,29 @@ fun TuxunLEDApp(torch: TorchController) {
                 torchOn = true
                 torchError = false
                 modeIndex = LightMode.SOS.ordinal
+            }
+            LightMode.STROBE -> {
+                // Strobe is on by itself too: entering it
+                // starts flashing whatever the power switch
+                // said before. A stored 0% brightness would
+                // leave the flash dark, so bump it to full
+                // first, like the other modes do on power-on.
+                if (brightness <= 0) {
+                    brightness = 100
+                }
+                torchOn = true
+                torchError = false
+                modeIndex = LightMode.STROBE.ordinal
+                // Safety warning, once per device: flashing
+                // light can be unpleasant, and people with
+                // photosensitive epilepsy should not look at
+                // it. The strobe starts anyway — the warning
+                // is a reminder, not a gate.
+                if (!prefs.getBoolean("strobe_warning_shown", false)) {
+                    prefs.edit()
+                        .putBoolean("strobe_warning_shown", true).apply()
+                    showStrobeWarning = true
+                }
             }
             LightMode.TORCH -> {
                 modeIndex = LightMode.TORCH.ordinal
@@ -279,6 +331,47 @@ fun TuxunLEDApp(torch: TorchController) {
                 }
                 delay(step.durationMs)
             }
+        }
+    }
+
+    // Strobe (v0.6.0): the flash flips on/off every half
+    // cycle, at the rate the slider sets (2-20Hz, shared
+    // strobeHalfPeriodMs — the rate is re-read every half
+    // cycle, so a drag takes effect within one flip). Same
+    // stop rules as SOS: every way out (power off, mode
+    // switch, app exit) turns the torch off synchronously at
+    // the site that caused it, and the per-step guard re-reads
+    // the mode and the on-state, so a stop that lands
+    // mid-cycle is seen at the next flip.
+    val strobeActive = isStrobeMode && torchOn
+    LaunchedEffect(strobeActive) {
+        if (!strobeActive) return@LaunchedEffect
+        if (noFlash || !hasPermission) {
+            // No flash to blink with, or no permission to use
+            // it: stop, and let the status line say why.
+            torchOn = false
+            return@LaunchedEffect
+        }
+        while (true) {
+            if (!isStrobeMode || !torchOn) return@LaunchedEffect
+            if (brightness <= 0) {
+                runCatching { torch.setTorch(false) }
+                strobeBlink = false
+            } else if (torch.setTorch(true, brightness)) {
+                strobeBlink = true
+                torchError = false
+            } else {
+                runCatching { torch.setTorch(false) }
+                strobeBlink = false
+                torchOn = false
+                torchError = true
+                return@LaunchedEffect
+            }
+            delay(strobeHalfPeriodMs(strobePercent))
+            if (!isStrobeMode || !torchOn) return@LaunchedEffect
+            runCatching { torch.setTorch(false) }
+            strobeBlink = false
+            delay(strobeHalfPeriodMs(strobePercent))
         }
     }
 
@@ -382,15 +475,25 @@ fun TuxunLEDApp(torch: TorchController) {
                         ),
                         label = "halo"
                     )
+                    // In strobe mode the flash flips as fast as
+                    // every 25ms — no spring can track that, so
+                    // the halo snaps with the blink instead of
+                    // smoothing it into a mush. In the other
+                    // modes the spring diffusion stays.
+                    val haloShown = if (isStrobeMode) {
+                        if (buttonLit) 1f else 0f
+                    } else {
+                        haloProgress
+                    }
                     Box(contentAlignment = Alignment.Center) {
                         Box(
                             modifier = Modifier
                                 .size(220.dp)
                                 .graphicsLayer {
-                                    val s = 0.8f + 0.2f * haloProgress
+                                    val s = 0.8f + 0.2f * haloShown
                                     scaleX = s
                                     scaleY = s
-                                    alpha = haloProgress
+                                    alpha = haloShown
                                 }
                                 .background(
                                     brush = Brush.radialGradient(
@@ -405,16 +508,16 @@ fun TuxunLEDApp(torch: TorchController) {
                         )
                         FilledIconButton(
                             onClick = {
-                                if (isSosMode) {
-                                    // SOS: the power button starts
-                                    // and stops the signal. Turning
-                                    // it off kills the flash at
-                                    // once; turning it on restarts
-                                    // the loop (the LaunchedEffect
-                                    // picks the state change up).
-                                    // A stored 0% is bumped back
-                                    // to full first, like the other
-                                    // modes.
+                                if (isSosMode || isStrobeMode) {
+                                    // SOS / strobe: the power
+                                    // button starts and stops the
+                                    // signal. Turning it off kills
+                                    // the flash at once; turning it
+                                    // on restarts the loop (the
+                                    // LaunchedEffect picks the state
+                                    // change up). A stored 0% is
+                                    // bumped back to full first,
+                                    // like the other modes.
                                     val next = !torchOn
                                     if (next && brightness <= 0) {
                                         brightness = 100
@@ -518,6 +621,8 @@ fun TuxunLEDApp(torch: TorchController) {
                         torchError -> "error"
                         isSosMode && torchOn -> "sosOn"
                         isSosMode -> "sosOff"
+                        isStrobeMode && torchOn -> "strobeOn"
+                        isStrobeMode -> "strobeOff"
                         torchOn -> "on"
                         else -> "off"
                     }
@@ -545,6 +650,13 @@ fun TuxunLEDApp(torch: TorchController) {
                                 "error" -> stringResource(R.string.torch_error)
                                 "sosOn" -> stringResource(R.string.status_sos_on)
                                 "sosOff" -> stringResource(R.string.status_sos_off)
+                                "strobeOn" -> stringResource(
+                                    R.string.status_strobe_on,
+                                    strobeHertzDisplay(strobePercent)
+                                )
+                                "strobeOff" -> stringResource(
+                                    R.string.status_strobe_off
+                                )
                                 "on" -> stringResource(
                                     R.string.status_on_brightness, brightness
                                 )
@@ -577,11 +689,20 @@ fun TuxunLEDApp(torch: TorchController) {
                     if (!noFlash || isScreenMode) {
                         Spacer(Modifier.height(24.dp))
                         // Brightness number, displaySmall, follows
-                        // the thumb in real time.
+                        // the thumb in real time. In strobe mode
+                        // the slider is frequency, so the number
+                        // shows flashes per second instead.
                         Text(
-                            text = stringResource(
-                                R.string.brightness_value, brightness
-                            ),
+                            text = if (isStrobeMode) {
+                                stringResource(
+                                    R.string.strobe_value,
+                                    strobeHertzDisplay(strobePercent)
+                                )
+                            } else {
+                                stringResource(
+                                    R.string.brightness_value, brightness
+                                )
+                            },
                             style = MaterialTheme.typography.displaySmall,
                             color = if (screenLight) {
                                 Color.Black
@@ -607,9 +728,25 @@ fun TuxunLEDApp(torch: TorchController) {
                             label = "sliderScale"
                         )
                         Slider(
-                            value = brightness.toFloat(),
+                            value = if (isStrobeMode) {
+                                strobePercent.toFloat()
+                            } else {
+                                brightness.toFloat()
+                            },
                             onValueChange = { value ->
                                 val percent = value.roundToInt()
+                                if (isStrobeMode) {
+                                    // Strobe: the slider is
+                                    // frequency, not brightness.
+                                    // The loop re-reads the rate
+                                    // every half cycle, so a drag
+                                    // takes effect within one flip.
+                                    // 0% still flashes, just at the
+                                    // slowest 2Hz — dragging left
+                                    // never turns the light off.
+                                    strobePercent = percent
+                                    return@Slider
+                                }
                                 brightness = percent
                                 if (isScreenMode) {
                                     // Screen brightness follows at
@@ -646,8 +783,11 @@ fun TuxunLEDApp(torch: TorchController) {
                             },
                             valueRange = 0f..100f,
                             steps = 99,
-                            enabled = if (isScreenMode) {
-                                // The screen can always be dimmed.
+                            enabled = if (isScreenMode || isStrobeMode) {
+                                // The screen can always be dimmed,
+                                // and the strobe rate can always be
+                                // changed — neither needs the flash
+                                // to support brightness levels.
                                 true
                             } else {
                                 hasPermission && brightnessSupported
@@ -663,8 +803,12 @@ fun TuxunLEDApp(torch: TorchController) {
                         )
                         // The "cannot dim" note is a torch-mode
                         // fact only: in screen mode the screen
-                        // brightness always works.
-                        if (!brightnessSupported && !isScreenMode) {
+                        // brightness always works, and in strobe
+                        // mode the slider is frequency, which
+                        // always works.
+                        if (!brightnessSupported && !isScreenMode &&
+                            !isStrobeMode
+                        ) {
                             Spacer(Modifier.height(8.dp))
                             Text(
                                 text = stringResource(
@@ -679,10 +823,10 @@ fun TuxunLEDApp(torch: TorchController) {
                     }
                     // Mode row, always visible — even on flash-less
                     // devices, where the screen is the only light.
-                    // Three modes since v0.5.0: strobe comes in a
-                    // later version, so no dead button for it.
-                    // SOS needs the flash, so it is disabled on
-                    // flash-less devices. SegmentedButton
+                    // Four modes since v0.6.0: torch | screen |
+                    // SOS | strobe — the row is complete now.
+                    // SOS and strobe need the flash, so they are
+                    // disabled on flash-less devices. SegmentedButton
                     // highlights the current mode; switching fades
                     // the status line and the background (300ms)
                     // instead of jumping.
@@ -696,7 +840,7 @@ fun TuxunLEDApp(torch: TorchController) {
                             selected = mode == LightMode.TORCH,
                             onClick = { switchMode(LightMode.TORCH) },
                             shape = SegmentedButtonDefaults.itemShape(
-                                index = 0, count = 3
+                                index = 0, count = 4
                             ),
                             label = {
                                 Text(
@@ -709,7 +853,7 @@ fun TuxunLEDApp(torch: TorchController) {
                             selected = isScreenMode,
                             onClick = { switchMode(LightMode.SCREEN) },
                             shape = SegmentedButtonDefaults.itemShape(
-                                index = 1, count = 3
+                                index = 1, count = 4
                             ),
                             label = {
                                 Text(
@@ -722,12 +866,26 @@ fun TuxunLEDApp(torch: TorchController) {
                             selected = isSosMode,
                             onClick = { switchMode(LightMode.SOS) },
                             shape = SegmentedButtonDefaults.itemShape(
-                                index = 2, count = 3
+                                index = 2, count = 4
                             ),
                             enabled = !noFlash,
                             label = {
                                 Text(
                                     stringResource(R.string.mode_sos),
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
+                        )
+                        SegmentedButton(
+                            selected = isStrobeMode,
+                            onClick = { switchMode(LightMode.STROBE) },
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = 3, count = 4
+                            ),
+                            enabled = !noFlash,
+                            label = {
+                                Text(
+                                    stringResource(R.string.mode_strobe),
                                     style = MaterialTheme.typography.labelLarge
                                 )
                             }
@@ -751,6 +909,18 @@ fun TuxunLEDApp(torch: TorchController) {
                 dismissButton = {
                     TextButton(onClick = { showRationale = false }) {
                         Text(stringResource(R.string.not_now))
+                    }
+                }
+            )
+        }
+        if (showStrobeWarning) {
+            AlertDialog(
+                onDismissRequest = { showStrobeWarning = false },
+                title = { Text(stringResource(R.string.strobe_warning_title)) },
+                text = { Text(stringResource(R.string.strobe_warning_text)) },
+                confirmButton = {
+                    TextButton(onClick = { showStrobeWarning = false }) {
+                        Text(stringResource(R.string.strobe_warning_dismiss))
                     }
                 }
             )
