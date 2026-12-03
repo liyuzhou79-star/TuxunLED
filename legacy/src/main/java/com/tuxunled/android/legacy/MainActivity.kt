@@ -1,6 +1,10 @@
 package com.tuxunled.android.legacy
 
 import android.Manifest
+import android.animation.Animator
+import android.animation.Keyframe
+import android.animation.ObjectAnimator
+import android.animation.PropertyValuesHolder
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
@@ -16,6 +20,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.LinearInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.Button
 import android.widget.CheckBox
@@ -52,7 +57,8 @@ import com.tuxunled.shared.strobeHertzDisplay
  * is flashing.
  * * Motion follows the same design-card standard as the modern
  * module, done with the View animation system: press scales to
- * 0.95 and springs back (OvershootInterpolator), the button face
+ * 0.95 and springs back with a v0.10.0 keyframe bounce
+ * (current -> 1.06 -> 1.0, 420ms), the button face
  * crossfades 300ms (TransitionDrawable), the halo diffuses out
  * (scale 0.8 -> 1 + alpha 0 -> 1, 300ms), and the status text
  * fades out/in over 300ms total. The brightness number follows
@@ -109,6 +115,10 @@ class MainActivity : BaseActivity() {
     }
     private lateinit var faceTransition: TransitionDrawable
     private var torchOn = false
+    // v0.10.0 bounce: the release animator (keyframes
+    // current -> 1.06 -> 1.0), kept so a new press can
+    // cancel it mid-flight instead of fighting it.
+    private var bounceAnimator: Animator? = null
     private var brightness = 100
     // Mode (v0.6.0): torch, screen light, SOS, or strobe.
     // torchOn is shared as the light-on state — true means
@@ -712,20 +722,40 @@ class MainActivity : BaseActivity() {
         haloView.scaleY = 0.8f
         haloView.alpha = 0f
 
-        // Press scale 0.95, spring back on release.
+        // Press scale 0.95, spring back on release (v0.10.0
+        // bounce, design card): the old release peaked at
+        // ~1.007 — an OvershootInterpolator's overshoot is a
+        // fraction of the tiny 0.05 press displacement, so
+        // nobody could feel it. The release now pops to 1.06
+        // first (keyframes), then settles to 1.0.
         powerButton.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
+                    bounceAnimator?.cancel()
                     powerButton.animate()
                         .scaleX(0.95f).scaleY(0.95f)
                         .setDuration(100).start()
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    powerButton.animate()
-                        .scaleX(1f).scaleY(1f)
-                        .setDuration(300)
-                        .setInterpolator(OvershootInterpolator(2f))
-                        .start()
+                    // A running press animation would fight
+                    // the keyframes over the same property.
+                    powerButton.animate().cancel()
+                    val start = powerButton.scaleX
+                    bounceAnimator = ObjectAnimator.ofPropertyValuesHolder(
+                        powerButton,
+                        PropertyValuesHolder.ofKeyframe("scaleX",
+                            Keyframe.ofFloat(0f, start),
+                            Keyframe.ofFloat(0.45f, 1.06f),
+                            Keyframe.ofFloat(1f, 1f)),
+                        PropertyValuesHolder.ofKeyframe("scaleY",
+                            Keyframe.ofFloat(0f, start),
+                            Keyframe.ofFloat(0.45f, 1.06f),
+                            Keyframe.ofFloat(1f, 1f))
+                    ).apply {
+                        duration = 420
+                        interpolator = LinearInterpolator()
+                        start()
+                    }
                 }
             }
             false

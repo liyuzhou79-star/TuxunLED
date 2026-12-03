@@ -15,6 +15,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -697,20 +699,49 @@ fun TuxunLEDApp(torch: TorchController) {
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                     // Power button with a glow halo while on, and a
-                    // 0.95 press scale (design card: spring,
-                    // stiffness 400, dampingRatio 0.25 — the card's
-                    // "damping 25" read as a 0.25 ratio so the
-                    // release bounces back instead of overdamping).
+                    // v0.10.0 bounce (design card): press to 0.93
+                    // fast, release pops to 1.06 and springs back
+                    // to 1.0 — the old 0.95 -> 1.0 spring peaked
+                    // at ~1.02, too small to feel on a 160dp
+                    // button. The two-leg release (tween up, then
+                    // a spring settle) makes the peak explicit
+                    // instead of relying on one spring's natural
+                    // overshoot, which is proportional to the
+                    // tiny press displacement. hasPressed keeps
+                    // the first composition from bouncing on
+                    // launch, before the button was ever touched.
                     val interactionSource = remember { MutableInteractionSource() }
                     val pressed by interactionSource.collectIsPressedAsState()
-                    val scale by animateFloatAsState(
-                        targetValue = if (pressed) 0.95f else 1f,
-                        animationSpec = spring(
-                            stiffness = 400f,
-                            dampingRatio = 0.25f
-                        ),
-                        label = "powerScale"
-                    )
+                    val scaleAnim = remember { Animatable(1f) }
+                    var hasPressed by remember { mutableStateOf(false) }
+                    LaunchedEffect(pressed) {
+                        if (pressed) {
+                            hasPressed = true
+                            scaleAnim.animateTo(
+                                0.93f,
+                                spring(
+                                    stiffness = 600f,
+                                    dampingRatio = 0.7f
+                                )
+                            )
+                        } else if (hasPressed) {
+                            scaleAnim.animateTo(
+                                1.06f,
+                                tween(
+                                    durationMillis = 170,
+                                    easing = FastOutSlowInEasing
+                                )
+                            )
+                            scaleAnim.animateTo(
+                                1f,
+                                spring(
+                                    stiffness = 350f,
+                                    dampingRatio = 0.4f
+                                )
+                            )
+                        }
+                    }
+                    val scale = scaleAnim.value
                     // Halo diffusion on turn-on: scale 0.8 -> 1,
                     // alpha 0 -> 1, same spring; it animates out
                     // in reverse when the torch goes off. The halo
@@ -741,7 +772,13 @@ fun TuxunLEDApp(torch: TorchController) {
                             modifier = Modifier
                                 .size(220.dp)
                                 .graphicsLayer {
-                                    val s = 0.8f + 0.2f * haloShown
+                                    // The halo rides the button
+                                    // bounce (v0.10.0): it grows
+                                    // ~3% when the button pops to
+                                    // 1.06 and tightens slightly
+                                    // while pressed.
+                                    val s = (0.8f + 0.2f * haloShown) *
+                                        (1f + (scale - 1f) * 0.5f)
                                     scaleX = s
                                     scaleY = s
                                     alpha = haloShown
