@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">TuxunLED</string>
-    <string name="turn_on">开灯</string>
-    <string name="turn_off">关灯</string>
     <string name="status_off">已关闭</string>
     <string name="status_on">已开启</string>
     <string name="status_on_brightness">已开启·亮度 %1$d%%</string>
@@ -25,11 +23,13 @@
     <string name="no_flash">此设备没有闪光灯</string>
     <string name="need_permission">需要相机权限才能开灯</string>
     <string name="torch_error">打不开闪光灯，请重试</string>
-    <string name="allow_permission_button">允许相机权限</string>
     <string name="permission_title">需要相机权限</string>
     <string name="permission_text">只用来开关闪光灯，不会拍照，也不会联网。</string>
     <string name="allow">允许</string>
     <string name="not_now">暂不</string>
+    <string name="allow_permission_button">允许相机权限</string>
+    <string name="turn_on">开灯</string>
+    <string name="turn_off">关灯</string>
     <string name="tamper_title">安装包提醒</string>
     <string name="tamper_text">这个安装包不是官方版本，请从官方发布页下载。手电本身还能正常用。</string>
     <string name="tamper_dismiss">我知道了</string>
@@ -44,4 +44,35 @@
     <string name="timer_done_title">时间到了</string>
     <string name="timer_done_text">灯已经自动关了。</string>
     <string name="timer_done_dismiss">我知道了</string>
+    <string name="settings_title">设置</string>
+    <string name="settings_overheat">过热停止</string>
+    <string name="settings_language">语言选择</string>
+    <string name="settings_about">关于</string>
+    <string name="settings_version">版本 %1$s</string>
+    <string name="settings_desc">设置</string>
+    <string name="back_desc">返回</string>
+    <string name="overheat_title">过热停止</string>
+    <string name="overheat_threshold_label">触发温度</string>
+    <string name="overheat_threshold_value">%1$d°C</string>
+    <string name="overheat_severe_note">电池温度到了这个度数，或者系统热状态到了「严重」，就会触发。</string>
+    <string name="overheat_action_label">到点后怎么办</string>
+    <string name="overheat_action_remind">提醒</string>
+    <string name="overheat_action_remind_desc">弹个提醒，灯继续亮着</string>
+    <string name="overheat_action_close">直接关闭</string>
+    <string name="overheat_action_close_desc">直接关灯，凉一凉再开</string>
+    <string name="overheat_warn_title">手机太烫了</string>
+    <string name="overheat_warn_text">电池已经很烫了，先关灯凉一凉吧。灯还亮着。</string>
+    <string name="overheat_close_title">太烫了，已自动关灯</string>
+    <string name="overheat_close_text">灯已经自动关了，凉一凉再开。</string>
+    <string name="overheat_dismiss">我知道了</string>
+    <string name="language_title">语言选择</string>
+    <string name="language_follow_system">跟随系统</string>
+    <string name="language_note">切换后马上生效，不用重启。</string>
+    <string name="about_title">关于</string>
+    <string name="about_developer">开发者</string>
+    <string name="about_repo">仓库地址</string>
+    <string name="about_license">许可证</string>
+    <string name="about_intro">简介</string>
+    <string name="about_intro_text">免费开源的手电筒，无广告，无联网，无账号。</string>
+    <string name="about_copied">链接已复制</string>
 </resources>
